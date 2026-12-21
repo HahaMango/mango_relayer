@@ -1,0 +1,30 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Debug mango-relayer",
+      "type": "lldb",
+      "request": "launch",
+      "cargo": {
+      "args": [
+        "build",
+        "--manifest-path",
+        "${workspaceFolder}/server/Cargo.toml",
+        "--bin",
+        "mango-relayer"
+      ],
+        "filter": {
+          "name": "mango-relayer",
+          "kind": "bin"
+        }
+      },
+      "cwd": "${workspaceFolder}/server",
+      "env": {
+        "MANGO_RELAYER_ADDR": "127.0.0.1:8080",
+        "RUST_LOG": "debug"
+      },
+      "args": [],
+      "terminal": "integrated"
+    }
+  ]
+}
