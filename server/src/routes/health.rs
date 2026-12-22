@@ -2,10 +2,10 @@ use axum::Json;
 use serde::Serialize;
 
 #[derive(Serialize)]
-pub(super) struct HealthResponse {
+pub(crate) struct HealthResponse {
     status: &'static str,
 }
 
-pub(super) async fn health() -> Json<HealthResponse> {
+pub(crate) async fn health() -> Json<HealthResponse> {
     Json(HealthResponse { status: "ok" })
 }

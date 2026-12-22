@@ -2,7 +2,7 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Debug mango-relayer",
+      "name": "api",
       "type": "lldb",
       "request": "launch",
       "cargo": {
@@ -25,6 +25,31 @@
       },
       "args": [],
       "terminal": "integrated"
+    },
+    {
+      "name": "desktop",
+      "type": "lldb",
+      "request": "launch",
+      "cargo": {
+        "args": [
+          "build",
+          "--manifest-path",
+          "${workspaceFolder}/desktop/src-tauri/Cargo.toml",
+          "--bin",
+          "mango-relayer-desktop"
+        ],
+        "filter": {
+          "name": "mango-relayer-desktop",
+          "kind": "bin"
+        }
+      },
+      "cwd": "${workspaceFolder}/desktop/src-tauri",
+      "env": {
+        "RUST_LOG": "debug"
+      },
+      "args": [],
+      "terminal": "integrated",
+      "preLaunchTask": "desktop: vite dev"
     }
   ]
 }

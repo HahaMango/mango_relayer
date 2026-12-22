@@ -1,0 +1,51 @@
+# software-library
+
+## Purpose
+
+Persist software records in PostgreSQL and expose authenticated list, create, detail, and partial-update API operations with validation and version summaries.
+
+## Requirements
+
+### Requirement: 软件记录持久化并归属于单账号
+API SHALL 使用 PostgreSQL 持久化软件记录。每条记录 SHALL 包含自增整数 ID、唯一软件标识、名称、说明、部署模式和关联的整数服务器 ID。
+
+#### Scenario: 获取软件列表
+- **WHEN** 已鉴权客户端请求 `GET /api/v1/software`
+- **THEN** API 返回已持久化的软件记录、关联的服务器 ID 和服务器数量
+
+#### Scenario: 新建软件
+- **WHEN** 已鉴权客户端向 `POST /api/v1/software` 提交有效的软件数据
+- **THEN** API 持久化该记录，并返回生成的 ID 和已保存字段
+
+#### Scenario: 软件标识重复
+- **WHEN** 已鉴权客户端新建或更新软件时使用了其他记录已占用的标识
+- **THEN** API 返回冲突响应，并保持现有记录不变
+
+### Requirement: 验证软件字段和服务器关联
+API SHALL 要求名称和标识非空，只接受 `auto` 和 `manual` 部署模式，要求至少关联一台服务器，并拒绝关联表中不存在的服务器 ID。软件与服务器的关联使用逻辑外键，不依赖数据库物理外键约束。
+
+#### Scenario: 软件数据无效
+- **WHEN** 已鉴权客户端提交缺少必填字段、使用不支持的部署模式、未选择服务器或包含未知服务器 ID 的请求
+- **THEN** API 返回校验错误，且不持久化无效数据
+
+### Requirement: 软件详情可读取和更新
+对于已存在的软件记录，API SHALL 提供 `GET /api/v1/software/{id}` 和 `PATCH /api/v1/software/{id}`。
+
+#### Scenario: 读取软件详情
+- **WHEN** 已鉴权客户端请求一个已存在的软件 ID 的详情
+- **THEN** API 返回该软件记录及其服务器关联
+
+#### Scenario: 更新软件
+- **WHEN** 已鉴权客户端向 `PATCH /api/v1/software/{id}` 提交有效的部分字段
+- **THEN** API 持久化变更字段并返回更新后的记录
+
+#### Scenario: 软件 ID 不存在
+- **WHEN** 已鉴权客户端读取或更新一个不存在的软件 ID
+- **THEN** API 返回未找到响应
+
+### Requirement: 软件版本摘要提供空状态
+软件没有版本记录时，API SHALL 返回版本数 `0` 和最新版本 `null`。版本创建和发布历史不属于本能力范围。
+
+#### Scenario: 软件尚无版本
+- **WHEN** 已鉴权客户端列出或读取尚无版本的软件
+- **THEN** 软件摘要中的 `version_count` 为 `0`，且 `latest_version` 为 `null`
