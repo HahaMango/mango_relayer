@@ -2,17 +2,21 @@
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, ApiError, loadStoredToken, setUnauthorizedHandler } from "./api/client";
-import type { Server, Software } from "./api/types";
+import type { Server, Software, SoftwareVersion } from "./api/types";
 import LoginView from "./components/LoginView.vue";
 import ServerForm from "./components/ServerForm.vue";
 import ServerLibrary from "./components/ServerLibrary.vue";
 import SoftwareForm from "./components/SoftwareForm.vue";
 import SoftwareLibrary from "./components/SoftwareLibrary.vue";
+import VersionForm from "./components/VersionForm.vue";
+import VersionList from "./components/VersionList.vue";
 
 type View =
   | { name: "library" }
   | { name: "create" }
   | { name: "edit"; software: Software }
+  | { name: "versions" }
+  | { name: "version-create" }
   | { name: "servers" }
   | { name: "server-create" }
   | { name: "server-edit"; server: Server };
@@ -22,6 +26,11 @@ const authenticated = ref(false);
 const view = ref<View>({ name: "library" });
 const softwares = ref<Software[]>([]);
 const servers = ref<Server[]>([]);
+const selectedSoftware = ref<Software | null>(null);
+const versionFilterId = ref<number | null>(null);
+const versions = ref<SoftwareVersion[]>([]);
+const versionsLoading = ref(false);
+const versionsError = ref("");
 const loading = ref(false);
 const error = ref("");
 const notice = ref("");
@@ -84,7 +93,7 @@ function onTitlebarMouseDown(event: MouseEvent) {
 
 watch(notice, (value) => {
   window.clearTimeout(noticeTimer);
-  if (value && authenticated.value) {
+  if (value) {
     noticeTimer = window.setTimeout(() => {
       notice.value = "";
     }, 2500);
@@ -109,9 +118,9 @@ const menus: { label: string; items: MenuItem[] }[] = [
   {
     label: "版本",
     items: [
-      { label: "版本列表", action: () => { notice.value = "版本管理功能暂未开放。"; } },
-      { label: "新建版本", action: () => { notice.value = "版本管理功能暂未开放。"; } },
-      { label: "查看最新版本", separatorBefore: true, action: () => { notice.value = "版本管理功能暂未开放。"; } },
+      { label: "版本列表", action: () => { showVersions(); } },
+      { label: "新建版本", action: () => { showVersionCreate(); } },
+      { label: "查看最新版本", separatorBefore: true, action: () => { void showLatestVersion(); } },
     ],
   },
   {
@@ -152,6 +161,11 @@ setUnauthorizedHandler(() => {
   view.value = { name: "library" };
   softwares.value = [];
   servers.value = [];
+  selectedSoftware.value = null;
+  versionFilterId.value = null;
+  versions.value = [];
+  versionsLoading.value = false;
+  versionsError.value = "";
   error.value = "";
   notice.value = "登录已过期或被拒绝，请重新登录。";
 });
@@ -167,6 +181,12 @@ async function loadData() {
     const [softwareList, serverList] = await Promise.all([api.listSoftware(), api.listServers()]);
     softwares.value = softwareList;
     servers.value = serverList;
+    if (selectedSoftware.value) {
+      const updated = softwareList.find((item) => item.id === selectedSoftware.value?.id);
+      if (updated) {
+        selectedSoftware.value = updated;
+      }
+    }
   } catch (cause) {
     if (!(cause instanceof ApiError && cause.status === 401)) {
       error.value = messageOf(cause);
@@ -187,6 +207,11 @@ async function logout() {
   authenticated.value = false;
   softwares.value = [];
   servers.value = [];
+  selectedSoftware.value = null;
+  versionFilterId.value = null;
+  versions.value = [];
+  versionsLoading.value = false;
+  versionsError.value = "";
   view.value = { name: "library" };
   notice.value = "已退出登录。";
 }
@@ -201,6 +226,101 @@ function openEdit(software: Software) {
 
 function backToLibrary() {
   view.value = { name: "library" };
+}
+
+async function loadAllVersions() {
+  versionsLoading.value = true;
+  versionsError.value = "";
+  try {
+    const lists = await Promise.all(
+      softwares.value.map((software) => api.listVersions(software.id)),
+    );
+    versions.value = lists.flat();
+  } catch (cause) {
+    if (cause instanceof ApiError && cause.status === 401) {
+      return;
+    }
+    versions.value = [];
+    versionsError.value = messageOf(cause);
+  } finally {
+    versionsLoading.value = false;
+  }
+}
+
+function openVersions(software: Software) {
+  selectedSoftware.value = software;
+  versionFilterId.value = software.id;
+  view.value = { name: "versions" };
+  void loadAllVersions();
+}
+
+function promptSelectSoftware() {
+  view.value = { name: "library" };
+  notice.value = "请先在软件库选择软件。";
+}
+
+function showVersions() {
+  versionFilterId.value = null;
+  view.value = { name: "versions" };
+  void loadAllVersions();
+}
+
+function onVersionFilterChange(softwareId: number | null) {
+  versionFilterId.value = softwareId;
+  if (softwareId !== null) {
+    const match = softwares.value.find((software) => software.id === softwareId);
+    if (match) {
+      selectedSoftware.value = match;
+    }
+  }
+}
+
+function showVersionCreate(softwareId?: number | null) {
+  if (softwareId != null) {
+    const match = softwares.value.find((software) => software.id === softwareId);
+    if (match) {
+      selectedSoftware.value = match;
+    }
+  }
+  if (!selectedSoftware.value) {
+    promptSelectSoftware();
+    return;
+  }
+  view.value = { name: "version-create" };
+}
+
+async function showLatestVersion() {
+  const software = selectedSoftware.value;
+  if (!software) {
+    promptSelectSoftware();
+    return;
+  }
+  versionFilterId.value = software.id;
+  view.value = { name: "versions" };
+  await Promise.all([loadAllVersions(), loadData()]);
+  if (!versionsError.value) {
+    const latest = selectedSoftware.value?.latest_version ?? null;
+    notice.value = latest ? `最新版本：${latest}` : "该软件暂无版本。";
+  }
+}
+
+async function refreshVersions() {
+  await Promise.all([loadAllVersions(), loadData()]);
+}
+
+function onVersionCancel() {
+  view.value = selectedSoftware.value ? { name: "versions" } : { name: "library" };
+}
+
+async function onVersionSaved() {
+  notice.value = "版本已创建。";
+  view.value = { name: "versions" };
+  await Promise.all([loadAllVersions(), loadData()]);
+}
+
+async function onVersionDeleted() {
+  notice.value = "版本已删除。";
+  await Promise.all([loadAllVersions(), loadData()]);
 }
 
 watch(
@@ -326,12 +446,12 @@ onBeforeUnmount(() => {
     </header>
 
     <Transition name="toast">
-      <p v-if="notice && authenticated" class="toast" role="status">{{ notice }}</p>
+      <p v-if="notice" class="toast" role="status">{{ notice }}</p>
     </Transition>
 
     <main class="content">
       <div v-if="booting" class="empty-state">正在启动…</div>
-      <LoginView v-else-if="!authenticated" :notice="notice" @authenticated="onAuthenticated" />
+      <LoginView v-else-if="!authenticated" @authenticated="onAuthenticated" @notify="notice = $event" />
       <Transition v-else name="page" mode="out-in">
         <SoftwareForm
           v-if="view.name === 'create' || view.name === 'edit'"
@@ -340,6 +460,13 @@ onBeforeUnmount(() => {
           :servers="servers"
           @cancel="backToLibrary"
           @saved="onSaved"
+        />
+        <VersionForm
+          v-else-if="view.name === 'version-create' && selectedSoftware"
+          :key="`version-create-${selectedSoftware.id}`"
+          :software="selectedSoftware"
+          @cancel="onVersionCancel"
+          @saved="onVersionSaved"
         />
         <ServerForm
           v-else-if="view.name === 'server-create' || view.name === 'server-edit'"
@@ -359,6 +486,20 @@ onBeforeUnmount(() => {
           @edit="openServerEdit"
           @deleted="onServerDeleted"
         />
+        <VersionList
+          v-else-if="view.name === 'versions'"
+          key="versions"
+          :softwares="softwares"
+          :software-filter-id="versionFilterId"
+          :versions="versions"
+          :loading="versionsLoading"
+          :error="versionsError"
+          @back="backToLibrary"
+          @refresh="refreshVersions"
+          @create="showVersionCreate"
+          @deleted="onVersionDeleted"
+          @filter-change="onVersionFilterChange"
+        />
         <SoftwareLibrary
           v-else
           key="library"
@@ -368,6 +509,7 @@ onBeforeUnmount(() => {
           @refresh="loadData"
           @create="openCreate"
           @edit="openEdit"
+          @versions="openVersions"
         />
       </Transition>
     </main>

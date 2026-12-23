@@ -11,6 +11,7 @@ const emit = defineEmits<{
   refresh: [];
   create: [];
   edit: [software: Software];
+  versions: [software: Software];
 }>();
 
 function modeLabel(mode: Software["deploy_mode"]): string {
@@ -51,9 +52,9 @@ function versionLabel(software: Software): string {
         class="software-card"
         role="button"
         tabindex="0"
-        @click="emit('edit', software)"
-        @keydown.enter="emit('edit', software)"
-        @keydown.space.prevent="emit('edit', software)"
+        @click="emit('versions', software)"
+        @keydown.enter="emit('versions', software)"
+        @keydown.space.prevent="emit('versions', software)"
       >
         <div class="software-top">
           <span class="software-icon">{{ software.name.slice(0, 1).toUpperCase() }}</span>
@@ -63,6 +64,15 @@ function versionLabel(software: Software): string {
           </span>
           <span class="software-actions">
             <span class="badge ok">已创建</span>
+            <button
+              class="btn card-edit"
+              type="button"
+              @click.stop="emit('edit', software)"
+              @keydown.enter.stop
+              @keydown.space.stop
+            >
+              编辑
+            </button>
           </span>
         </div>
         <p>{{ software.description || "暂无说明" }}</p>
@@ -84,7 +94,7 @@ function versionLabel(software: Software): string {
 
     <div class="footnote">
       <span>已加载 {{ softwares.length }} 个软件</span>
-      <span>版本管理功能暂未开放</span>
+      <span>点击软件卡片管理版本</span>
     </div>
   </section>
 </template>

@@ -10,6 +10,7 @@ pub enum AppError {
     NotFound(String),
     Conflict(String),
     Validation(String),
+    PayloadTooLarge(String),
     Internal(String),
 }
 
@@ -21,6 +22,9 @@ impl AppError {
             Self::Conflict(message) => (StatusCode::CONFLICT, "conflict", message),
             Self::Validation(message) => {
                 (StatusCode::UNPROCESSABLE_ENTITY, "validation_error", message)
+            }
+            Self::PayloadTooLarge(message) => {
+                (StatusCode::PAYLOAD_TOO_LARGE, "payload_too_large", message)
             }
             Self::Internal(message) => (StatusCode::INTERNAL_SERVER_ERROR, "internal_error", message),
         }

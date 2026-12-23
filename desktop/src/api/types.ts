@@ -46,3 +46,27 @@ export interface SoftwareInput {
   deploy_mode: "auto" | "manual";
   server_ids: number[];
 }
+
+export interface SoftwareVersion {
+  id: number;
+  software_id: number;
+  version: string;
+  notes: string | null;
+  artifact_name: string;
+  artifact_size: number;
+  artifact_sha256: string;
+  artifact_storage: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface VersionInput {
+  version: string;
+  notes?: string;
+  file: File;
+}
+
+export interface ArtifactDownload {
+  blob: Blob;
+  filename: string;
+}

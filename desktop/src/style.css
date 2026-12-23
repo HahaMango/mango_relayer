@@ -571,8 +571,16 @@ article.server-row:hover {
 .brand-row {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   margin-bottom: 18px;
+}
+
+.login-card .app-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  font-size: 20px;
 }
 
 .login-card h1 {
@@ -863,10 +871,249 @@ article.server-row:hover {
   transform: translateY(-4px);
 }
 
+.version-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.version-row {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1.1fr) minmax(0, 1.5fr) 135px auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid #e4e9ed;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.version-name {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+}
+
+.version-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.version-name b {
+  color: #285d4b;
+  font-size: 13px;
+}
+
+.version-software {
+  max-width: 100%;
+  overflow: hidden;
+  color: #8a95a0;
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.version-filterbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.version-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #697684;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.software-filter {
+  min-width: 220px;
+  padding: 7px 9px;
+  border: 1px solid #dfe5e9;
+  border-radius: 6px;
+  background: #fff;
+  color: #4d5b66;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.software-filter:focus {
+  outline: 2px solid #b9d9c9;
+  border-color: #84b99e;
+}
+
+.filter-summary {
+  color: #8b96a0;
+  font-size: 10px;
+}
+
+.version-notes {
+  color: #52606d;
+  font-size: 11px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.version-artifact {
+  min-width: 0;
+}
+
+.version-artifact b {
+  display: block;
+  overflow: hidden;
+  color: #394854;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.version-artifact small {
+  display: block;
+  margin-top: 3px;
+  overflow: hidden;
+  color: #8a95a0;
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.version-time {
+  color: #7f8b97;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.version-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.version-actions .btn {
+  padding: 5px 9px;
+  font-size: 10px;
+}
+
+.version-form {
+  max-width: 680px;
+}
+
+.version-input {
+  max-width: 220px;
+  font-weight: 650;
+}
+
+.software-mark {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  border: 1px solid #e4e9ed;
+  border-radius: 6px;
+  background: #fafcfb;
+  color: #46545f;
+  font-size: 11px;
+}
+
+.software-mark small {
+  color: #8a95a0;
+  font-size: 10px;
+}
+
+.upload-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border: 1px dashed #c5cfd5;
+  border-radius: 7px;
+  background: #fbfcfc;
+  color: #5c6976;
+  cursor: pointer;
+}
+
+.upload-box:hover {
+  border-color: #84b99e;
+  background: #f8fbf9;
+}
+
+.upload-box:focus-within {
+  outline: 2px solid #b9d9c9;
+  border-color: #84b99e;
+}
+
+.upload-box.has-file {
+  border-style: solid;
+  border-color: #9bbfac;
+  background: #f5faf7;
+}
+
+.file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.file-picker-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.browse {
+  color: #26785b;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.empty-state b {
+  display: block;
+  margin-bottom: 6px;
+  color: #46545f;
+  font-size: 12px;
+}
+
+.empty-state p {
+  margin: 0 0 12px;
+  color: #84909a;
+  font-size: 11px;
+}
+
+@media (max-width: 750px) {
+  .version-row {
+    grid-template-columns: 100px minmax(0, 1fr) auto;
+  }
+
+  .version-notes,
+  .version-time {
+    display: none;
+  }
+}
+
 @media (max-width: 600px) {
   .software-grid,
-  .targets-grid {
+  .targets-grid,
+  .version-row {
     grid-template-columns: 1fr;
+  }
+
+  .version-actions {
+    justify-content: flex-start;
   }
 
   .content {

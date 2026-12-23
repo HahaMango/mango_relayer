@@ -1,5 +1,7 @@
 use std::net::SocketAddr;
-use std::env;
+use std::path::PathBuf;
+use std::time::{SystemTime, UNIX_EPOCH};
+use std::{env, fs, path::Path};
 
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 
@@ -11,6 +13,7 @@ pub struct Config {
     pub auth_password_hash: String,
     pub jwt_secret: String,
     pub credential_key: [u8; 32],
+    pub artifact_dir: PathBuf,
     pub cors_origins: Vec<String>,
 }
 
@@ -32,6 +35,7 @@ impl Config {
         }
 
         let credential_key = parse_credential_key(&required_var("MANGO_RELAYER_CREDENTIAL_KEY")?)?;
+        let artifact_dir = prepare_artifact_dir(&required_var("MANGO_RELAYER_ARTIFACT_DIR")?)?;
 
         let cors_origins = env::var("MANGO_RELAYER_CORS_ORIGINS")
             .unwrap_or_else(|_| {
@@ -56,9 +60,38 @@ impl Config {
             auth_password_hash,
             jwt_secret,
             credential_key,
+            artifact_dir,
             cors_origins,
         })
     }
+}
+
+fn prepare_artifact_dir(value: &str) -> Result<PathBuf, Box<dyn std::error::Error>> {
+    let path = Path::new(value.trim());
+    fs::create_dir_all(path)
+        .map_err(|error| format!("invalid MANGO_RELAYER_ARTIFACT_DIR: {error}"))?;
+    let canonical = fs::canonicalize(path)
+        .map_err(|error| format!("invalid MANGO_RELAYER_ARTIFACT_DIR: {error}"))?;
+    if !canonical.is_dir() {
+        return Err("MANGO_RELAYER_ARTIFACT_DIR must be a directory".into());
+    }
+
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or(0);
+    let probe = canonical.join(format!(
+        ".mango-relayer-write-test-{}-{nanos}",
+        std::process::id()
+    ));
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&probe)
+        .map_err(|error| format!("MANGO_RELAYER_ARTIFACT_DIR is not writable: {error}"))?;
+    let _ = fs::remove_file(&probe);
+
+    Ok(canonical)
 }
 
 fn parse_credential_key(value: &str) -> Result<[u8; 32], Box<dyn std::error::Error>> {

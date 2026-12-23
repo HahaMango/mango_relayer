@@ -1,4 +1,5 @@
 use axum::{
+    extract::DefaultBodyLimit,
     http::{header, HeaderValue, Method},
     middleware,
     routing::{get, post},
@@ -7,7 +8,7 @@ use axum::{
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
 use crate::{
-    auth, routes, servers, software, state::AppState,
+    auth, routes, servers, software, state::AppState, versions,
 };
 
 pub fn build_router(state: AppState) -> Router {
@@ -36,6 +37,20 @@ pub fn build_router(state: AppState) -> Router {
             "/api/v1/software/{id}",
             get(software::routes::get_software).post(software::routes::update_software),
         )
+        .route(
+            "/api/v1/software/{software_id}/versions",
+            get(versions::routes::list_versions)
+                .post(versions::routes::create_version)
+                .layer(DefaultBodyLimit::disable()),
+        )
+        .route(
+            "/api/v1/software/{software_id}/versions/{version_id}",
+            get(versions::routes::get_version).delete(versions::routes::delete_version),
+        )
+        .route(
+            "/api/v1/software/{software_id}/versions/{version_id}/artifact",
+            get(versions::routes::download_artifact),
+        )
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             auth::middleware::require_auth,
@@ -57,4 +72,5 @@ fn cors_layer(origins: &[String]) -> CorsLayer {
         .allow_origin(AllowOrigin::list(allowed))
         .allow_methods([Method::GET, Method::POST, Method::DELETE, Method::OPTIONS])
         .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE])
+        .expose_headers([header::CONTENT_DISPOSITION, header::CONTENT_LENGTH])
 }

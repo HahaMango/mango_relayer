@@ -1,5 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { Server, ServerInput, Software, SoftwareInput } from "./types";
+import type {
+  ArtifactDownload,
+  Server,
+  ServerInput,
+  Software,
+  SoftwareInput,
+  SoftwareVersion,
+  VersionInput,
+} from "./types";
 
 const configuredBaseUrl = (import.meta.env.VITE_CLOUD_API_BASE_URL ?? "").trim();
 
@@ -72,7 +80,7 @@ async function clearToken(): Promise<void> {
 async function request<T>(path: string, init: RequestInit = {}, authenticated = true): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set("Accept", "application/json");
-  if (init.body !== undefined) {
+  if (init.body !== undefined && !(init.body instanceof FormData)) {
     headers.set("Content-Type", "application/json");
   }
   if (authenticated) {
@@ -189,4 +197,114 @@ export const api = {
       body: JSON.stringify(input),
     });
   },
+
+  listVersions(softwareId: number): Promise<SoftwareVersion[]> {
+    return request<SoftwareVersion[]>(`/api/v1/software/${softwareId}/versions`);
+  },
+
+  getVersion(softwareId: number, versionId: number): Promise<SoftwareVersion> {
+    return request<SoftwareVersion>(
+      `/api/v1/software/${softwareId}/versions/${versionId}`,
+    );
+  },
+
+  createVersion(softwareId: number, input: VersionInput): Promise<SoftwareVersion> {
+    const form = new FormData();
+    form.append("version", input.version);
+    const notes = input.notes?.trim();
+    if (notes) {
+      form.append("notes", notes);
+    }
+    form.append("file", input.file);
+    return request<SoftwareVersion>(`/api/v1/software/${softwareId}/versions`, {
+      method: "POST",
+      body: form,
+    });
+  },
+
+  deleteVersion(softwareId: number, versionId: number): Promise<void> {
+    return request<void>(`/api/v1/software/${softwareId}/versions/${versionId}`, {
+      method: "DELETE",
+    });
+  },
+
+  async downloadVersionArtifact(
+    softwareId: number,
+    versionId: number,
+  ): Promise<ArtifactDownload> {
+    if (!accessToken) {
+      throw new UnauthorizedError("请先登录");
+    }
+
+    let response: Response;
+    try {
+      response = await fetch(
+        `${resolveBaseUrl()}/api/v1/software/${softwareId}/versions/${versionId}/artifact`,
+        {
+          headers: { Authorization: `Bearer ${accessToken}` },
+        },
+      );
+    } catch (cause) {
+      if (cause instanceof ApiError) {
+        throw cause;
+      }
+      throw new ApiError(0, "network_error", "无法连接云端 API");
+    }
+
+    if (response.status === 401) {
+      await clearToken();
+      unauthorizedHandler?.();
+      throw new UnauthorizedError();
+    }
+
+    if (!response.ok) {
+      const text = await response.text();
+      let payload: unknown = null;
+      if (text) {
+        try {
+          payload = JSON.parse(text);
+        } catch {
+          payload = null;
+        }
+      }
+      const errorBody = (payload as { error?: { code?: string; message?: string } } | null)?.error;
+      throw new ApiError(
+        response.status,
+        errorBody?.code ?? "request_failed",
+        errorBody?.message ?? `下载失败（${response.status}）`,
+      );
+    }
+
+    const filename =
+      parseFilename(response.headers.get("Content-Disposition")) ?? "artifact";
+    const blob = await response.blob();
+    return { blob, filename };
+  },
 };
+
+function parseFilename(disposition: string | null): string | null {
+  if (!disposition) {
+    return null;
+  }
+
+  const encoded = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(disposition);
+  if (encoded?.[1]) {
+    try {
+      const decoded = decodeURIComponent(encoded[1].trim().replace(/^"|"$/g, ""));
+      if (decoded) {
+        return decoded;
+      }
+    } catch {
+      // Fall through to the plain filename parameter.
+    }
+  }
+
+  const quoted = /filename="([^"]*)"/i.exec(disposition);
+  if (quoted?.[1]) {
+    return quoted[1];
+  }
+
+  const bare = /filename=([^;]+)/i.exec(disposition);
+  const value = bare?.[1]?.trim();
+  return value ? value : null;
+}

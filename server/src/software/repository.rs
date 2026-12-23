@@ -19,16 +19,30 @@ const SELECT_SOFTWARE: &str = r#"
         s.created_at,
         s.updated_at,
         COALESCE(
-            ARRAY_AGG(ss.server_id ORDER BY ss.server_id)
-                FILTER (WHERE ss.server_id IS NOT NULL),
+            (
+                SELECT ARRAY_AGG(ss.server_id ORDER BY ss.server_id)
+                FROM software_servers ss
+                WHERE ss.software_id = s.id
+            ),
             ARRAY[]::INTEGER[]
-        ) AS server_ids
+        ) AS server_ids,
+        (
+            SELECT COUNT(*)
+            FROM software_versions v
+            WHERE v.software_id = s.id
+        ) AS version_count,
+        (
+            SELECT v.version
+            FROM software_versions v
+            WHERE v.software_id = s.id
+            ORDER BY v.sort_key DESC, v.id DESC
+            LIMIT 1
+        ) AS latest_version
     FROM softwares s
-    LEFT JOIN software_servers ss ON ss.software_id = s.id
 "#;
 
 pub async fn list_softwares(conn: &mut PgConnection) -> Result<Vec<SoftwareRow>, sqlx::Error> {
-    let query = format!("{SELECT_SOFTWARE} GROUP BY s.id ORDER BY s.id");
+    let query = format!("{SELECT_SOFTWARE} ORDER BY s.id");
     sqlx::query_as::<_, SoftwareRow>(&query)
         .fetch_all(conn)
         .await
@@ -38,7 +52,7 @@ pub async fn find_software(
     conn: &mut PgConnection,
     id: i32,
 ) -> Result<Option<SoftwareRow>, sqlx::Error> {
-    let query = format!("{SELECT_SOFTWARE} WHERE s.id = $1 GROUP BY s.id");
+    let query = format!("{SELECT_SOFTWARE} WHERE s.id = $1");
     sqlx::query_as::<_, SoftwareRow>(&query)
         .bind(id)
         .fetch_optional(conn)

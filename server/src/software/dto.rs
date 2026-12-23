@@ -13,6 +13,8 @@ pub struct SoftwareRow {
     pub created_at: NaiveDateTime,
     pub updated_at: NaiveDateTime,
     pub server_ids: Vec<i32>,
+    pub version_count: i64,
+    pub latest_version: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -43,8 +45,8 @@ impl From<SoftwareRow> for SoftwareResponse {
             deploy_mode: row.deploy_mode,
             server_ids: row.server_ids,
             server_count,
-            version_count: 0,
-            latest_version: None,
+            version_count: row.version_count,
+            latest_version: row.latest_version,
             created_at: row.created_at,
             updated_at: row.updated_at,
         }

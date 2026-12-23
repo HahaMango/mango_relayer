@@ -6,15 +6,18 @@ mod routes;
 mod servers;
 mod software;
 mod state;
+mod storage;
+mod versions;
 
 use std::error::Error;
+use std::sync::Arc;
 
 use sqlx::postgres::PgPoolOptions;
 use tokio::net::TcpListener;
 use tracing::info;
 use tracing_subscriber::EnvFilter;
 
-use crate::{config::Config, state::AppState};
+use crate::{config::Config, state::AppState, storage::StorageRegistry};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
@@ -40,7 +43,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let listener = TcpListener::bind(config.addr).await?;
     info!(address = %listener.local_addr()?, "server listening");
 
-    let state = AppState::new(pool, config);
+    let storage = Arc::new(StorageRegistry::new(config.artifact_dir.clone())?);
+    let state = AppState::new(pool, config, storage);
     axum::serve(listener, app::build_router(state))
         .with_graceful_shutdown(shutdown_signal())
         .await?;
