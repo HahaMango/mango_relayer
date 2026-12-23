@@ -45,7 +45,16 @@ function versionLabel(software: Software): string {
 
     <div v-if="loading" class="empty-state">正在加载软件库…</div>
     <div v-else class="software-grid">
-      <article v-for="software in softwares" :key="software.id" class="software-card">
+      <article
+        v-for="software in softwares"
+        :key="software.id"
+        class="software-card"
+        role="button"
+        tabindex="0"
+        @click="emit('edit', software)"
+        @keydown.enter="emit('edit', software)"
+        @keydown.space.prevent="emit('edit', software)"
+      >
         <div class="software-top">
           <span class="software-icon">{{ software.name.slice(0, 1).toUpperCase() }}</span>
           <span class="software-info">
@@ -54,7 +63,6 @@ function versionLabel(software: Software): string {
           </span>
           <span class="software-actions">
             <span class="badge ok">已创建</span>
-            <button class="btn card-edit" type="button" @click="emit('edit', software)">编辑</button>
           </span>
         </div>
         <p>{{ software.description || "暂无说明" }}</p>

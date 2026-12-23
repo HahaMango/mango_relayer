@@ -362,6 +362,7 @@ textarea:disabled {
 }
 
 article.software-card {
+  cursor: pointer;
   transition: 0.15s;
 }
 
