@@ -1,6 +1,8 @@
 use std::net::SocketAddr;
 use std::env;
 
+use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
+
 #[derive(Clone)]
 pub struct Config {
     pub addr: SocketAddr,
@@ -8,6 +10,7 @@ pub struct Config {
     pub auth_username: String,
     pub auth_password_hash: String,
     pub jwt_secret: String,
+    pub credential_key: [u8; 32],
     pub cors_origins: Vec<String>,
 }
 
@@ -27,6 +30,8 @@ impl Config {
         if jwt_secret.len() < 32 {
             return Err("MANGO_RELAYER_JWT_SECRET must be at least 32 bytes".into());
         }
+
+        let credential_key = parse_credential_key(&required_var("MANGO_RELAYER_CREDENTIAL_KEY")?)?;
 
         let cors_origins = env::var("MANGO_RELAYER_CORS_ORIGINS")
             .unwrap_or_else(|_| {
@@ -50,9 +55,19 @@ impl Config {
             auth_username,
             auth_password_hash,
             jwt_secret,
+            credential_key,
             cors_origins,
         })
     }
+}
+
+fn parse_credential_key(value: &str) -> Result<[u8; 32], Box<dyn std::error::Error>> {
+    let decoded = BASE64
+        .decode(value.trim())
+        .map_err(|error| format!("invalid MANGO_RELAYER_CREDENTIAL_KEY: {error}"))?;
+    decoded
+        .try_into()
+        .map_err(|_| "MANGO_RELAYER_CREDENTIAL_KEY must decode to 32 bytes".into())
 }
 
 fn required_var(name: &str) -> Result<String, Box<dyn std::error::Error>> {

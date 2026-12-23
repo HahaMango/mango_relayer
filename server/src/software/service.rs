@@ -5,7 +5,7 @@ use crate::{
 };
 
 use super::{
-    dto::{CreateSoftwareRequest, SoftwareResponse, UpdateSoftwareRequest},
+    dto::{SoftwareRequest, SoftwareResponse},
     repository,
 };
 
@@ -25,30 +25,25 @@ pub async fn get(state: &AppState, id: i32) -> Result<SoftwareResponse, AppError
 
 pub async fn create(
     state: &AppState,
-    payload: CreateSoftwareRequest,
+    payload: SoftwareRequest,
 ) -> Result<SoftwareResponse, AppError> {
-    let software_key = validate_required_text("software_key", &payload.software_key, 100)?;
-    let name = validate_required_text("name", &payload.name, 200)?;
-    let description = validate_optional_text("description", &payload.description, 512)?;
-    let deploy_path = validate_optional_text("deploy_path", &payload.deploy_path, 1024)?;
-    validate_deploy_mode(&payload.deploy_mode)?;
-    let server_ids = normalize_server_ids(&payload.server_ids)?;
+    let validated = validate(&payload)?;
 
     let mut tx = state.db.begin().await?;
-    ensure_servers_exist(&mut tx, &server_ids).await?;
+    ensure_servers_exist(&mut tx, &validated.server_ids).await?;
 
     let id = repository::insert_software(
         &mut tx,
-        &software_key,
-        &name,
-        description.as_deref(),
-        deploy_path.as_deref(),
+        &validated.software_key,
+        &validated.name,
+        validated.description.as_deref(),
+        validated.deploy_path.as_deref(),
         &payload.deploy_mode,
     )
     .await
     .map_err(map_write_error)?;
 
-    repository::replace_software_servers(&mut tx, id, &server_ids)
+    repository::replace_software_servers(&mut tx, id, &validated.server_ids)
         .await
         .map_err(map_write_error)?;
 
@@ -63,35 +58,9 @@ pub async fn create(
 pub async fn update(
     state: &AppState,
     id: i32,
-    payload: UpdateSoftwareRequest,
+    payload: SoftwareRequest,
 ) -> Result<SoftwareResponse, AppError> {
-    let software_key = match payload.software_key.as_deref() {
-        Some(value) => Some(validate_required_text("software_key", value, 100)?),
-        None => None,
-    };
-    let name = match payload.name.as_deref() {
-        Some(value) => Some(validate_required_text("name", value, 200)?),
-        None => None,
-    };
-    let description = match payload.description.as_deref() {
-        Some(value) => Some(validate_optional_text("description", value, usize::MAX)?),
-        None => None,
-    };
-    let deploy_path = match payload.deploy_path.as_deref() {
-        Some(value) => Some(validate_optional_text("deploy_path", value, 1024)?),
-        None => None,
-    };
-    let deploy_mode = match payload.deploy_mode.as_deref() {
-        Some(value) => {
-            validate_deploy_mode(value)?;
-            Some(value)
-        }
-        None => None,
-    };
-    let server_ids = match payload.server_ids.as_deref() {
-        Some(value) => Some(normalize_server_ids(value)?),
-        None => None,
-    };
+    let validated = validate(&payload)?;
 
     let mut tx = state.db.begin().await?;
     let existing = repository::find_software(&mut tx, id).await?;
@@ -99,18 +68,16 @@ pub async fn update(
         return Err(AppError::NotFound("software not found".to_owned()));
     }
 
-    if let Some(server_ids) = &server_ids {
-        ensure_servers_exist(&mut tx, server_ids).await?;
-    }
+    ensure_servers_exist(&mut tx, &validated.server_ids).await?;
 
     let updated = repository::update_software(
         &mut tx,
         id,
-        software_key.as_deref(),
-        name.as_deref(),
-        description.as_ref().map(|value| value.as_deref()),
-        deploy_path.as_ref().map(|value| value.as_deref()),
-        deploy_mode,
+        Some(validated.software_key.as_str()),
+        Some(validated.name.as_str()),
+        Some(validated.description.as_deref()),
+        Some(validated.deploy_path.as_deref()),
+        Some(payload.deploy_mode.as_str()),
     )
     .await
     .map_err(map_write_error)?;
@@ -119,11 +86,9 @@ pub async fn update(
         return Err(AppError::NotFound("software not found".to_owned()));
     }
 
-    if let Some(server_ids) = &server_ids {
-        repository::replace_software_servers(&mut tx, id, server_ids)
-            .await
-            .map_err(map_write_error)?;
-    }
+    repository::replace_software_servers(&mut tx, id, &validated.server_ids)
+        .await
+        .map_err(map_write_error)?;
 
     let row = repository::find_software(&mut tx, id)
         .await?
@@ -131,6 +96,25 @@ pub async fn update(
 
     tx.commit().await?;
     Ok(row.into())
+}
+
+struct ValidatedSoftware {
+    software_key: String,
+    name: String,
+    description: Option<String>,
+    deploy_path: Option<String>,
+    server_ids: Vec<i32>,
+}
+
+fn validate(payload: &SoftwareRequest) -> Result<ValidatedSoftware, AppError> {
+    validate_deploy_mode(&payload.deploy_mode)?;
+    Ok(ValidatedSoftware {
+        software_key: validate_required_text("software_key", &payload.software_key, 100)?,
+        name: validate_required_text("name", &payload.name, 200)?,
+        description: validate_optional_text("description", &payload.description, 512)?,
+        deploy_path: validate_optional_text("deploy_path", &payload.deploy_path, 1024)?,
+        server_ids: normalize_server_ids(&payload.server_ids)?,
+    })
 }
 
 fn validate_required_text(field: &str, value: &str, max_len: usize) -> Result<String, AppError> {

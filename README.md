@@ -22,17 +22,22 @@ cargo run
 - `MANGO_RELAYER_AUTH_USERNAME`：单账号用户名
 - `MANGO_RELAYER_AUTH_PASSWORD_HASH`：单账号密码的 BCrypt 哈希（在 `.env` 中用单引号包裹）
 - `MANGO_RELAYER_JWT_SECRET`：JWT 签名密钥，至少 32 字节，由部署密钥机制提供
+- `MANGO_RELAYER_CREDENTIAL_KEY`：服务器凭据的 AES-256-GCM 主密钥，Base64 编码的 32 字节随机数据（`openssl rand -base64 32` 生成）。缺失或无效时服务拒绝启动；丢失后已存凭据无法解密，需妥善备份
 - `MANGO_RELAYER_CORS_ORIGINS`：允许的客户端来源，逗号分隔
 
 ## API
 
 - `GET /health`：健康检查
 - `POST /api/v1/auth/login`：单账号登录，签发有效期 7200 秒的 Bearer JWT
-- `GET /api/v1/servers`：受鉴权保护的服务器元数据列表，不返回任何凭据值
+- `GET /api/v1/servers`：服务器列表，不返回任何凭据值，仅含 `has_credential` 与 `credential_updated_at`
+- `POST /api/v1/servers`：新建服务器，必须提供与 `auth_type` 匹配的凭据（`password`，或 `private_key` + 可选 `passphrase`），成功返回 `201`
+- `GET /api/v1/servers/{id}`：服务器详情
+- `POST /api/v1/servers/{id}`：全量更新服务器元数据；省略凭据字段则保留原凭据，提供则整体替换，切换 `auth_type` 必须同时提供新凭据
+- `DELETE /api/v1/servers/{id}`：删除服务器及其凭据；仍被软件引用时返回 `409`
 - `GET /api/v1/software`：受鉴权保护的软件列表
 - `POST /api/v1/software`：新建软件
 - `GET /api/v1/software/{id}`：软件详情
-- `PATCH /api/v1/software/{id}`：部分更新软件
+- `POST /api/v1/software/{id}`：全量更新软件，请求体与创建一致（`software_key`、`name`、`deploy_mode`、`server_ids` 必填）
 
 除健康检查与登录外，请求需携带 `Authorization: Bearer <token>`。
 

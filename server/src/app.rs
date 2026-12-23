@@ -18,14 +18,23 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/v1/auth/login", post(auth::routes::login));
 
     let protected = Router::new()
-        .route("/api/v1/servers", get(servers::routes::list_servers))
+        .route(
+            "/api/v1/servers",
+            get(servers::routes::list_servers).post(servers::routes::create_server),
+        )
+        .route(
+            "/api/v1/servers/{id}",
+            get(servers::routes::get_server)
+                .post(servers::routes::update_server)
+                .delete(servers::routes::delete_server),
+        )
         .route(
             "/api/v1/software",
             get(software::routes::list_software).post(software::routes::create_software),
         )
         .route(
             "/api/v1/software/{id}",
-            get(software::routes::get_software).patch(software::routes::update_software),
+            get(software::routes::get_software).post(software::routes::update_software),
         )
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
@@ -46,6 +55,6 @@ fn cors_layer(origins: &[String]) -> CorsLayer {
 
     CorsLayer::new()
         .allow_origin(AllowOrigin::list(allowed))
-        .allow_methods([Method::GET, Method::POST, Method::PATCH, Method::OPTIONS])
+        .allow_methods([Method::GET, Method::POST, Method::DELETE, Method::OPTIONS])
         .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE])
 }

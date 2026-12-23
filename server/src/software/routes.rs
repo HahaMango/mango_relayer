@@ -7,7 +7,7 @@ use axum::{
 use crate::{error::AppError, state::AppState};
 
 use super::{
-    dto::{CreateSoftwareRequest, SoftwareResponse, UpdateSoftwareRequest},
+    dto::{SoftwareRequest, SoftwareResponse},
     service,
 };
 
@@ -19,7 +19,7 @@ pub async fn list_software(
 
 pub async fn create_software(
     State(state): State<AppState>,
-    Json(payload): Json<CreateSoftwareRequest>,
+    Json(payload): Json<SoftwareRequest>,
 ) -> Result<(StatusCode, Json<SoftwareResponse>), AppError> {
     let software = service::create(&state, payload).await?;
     Ok((StatusCode::CREATED, Json(software)))
@@ -35,7 +35,7 @@ pub async fn get_software(
 pub async fn update_software(
     State(state): State<AppState>,
     Path(id): Path<i32>,
-    Json(payload): Json<UpdateSoftwareRequest>,
+    Json(payload): Json<SoftwareRequest>,
 ) -> Result<Json<SoftwareResponse>, AppError> {
     Ok(Json(service::update(&state, id, payload).await?))
 }

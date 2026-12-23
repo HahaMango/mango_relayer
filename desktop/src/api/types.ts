@@ -6,6 +6,22 @@ export interface Server {
   login_user: string;
   environment: string;
   auth_type: "key" | "password";
+  has_credential: boolean;
+  credential_updated_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ServerInput {
+  name: string;
+  host: string;
+  port: number;
+  login_user: string;
+  environment: string;
+  auth_type: "key" | "password";
+  password?: string;
+  private_key?: string;
+  passphrase?: string;
 }
 
 export interface Software {
@@ -30,5 +46,3 @@ export interface SoftwareInput {
   deploy_mode: "auto" | "manual";
   server_ids: number[];
 }
-
-export type SoftwarePatch = Partial<SoftwareInput>;

@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { Server, Software, SoftwareInput, SoftwarePatch } from "./types";
+import type { Server, ServerInput, Software, SoftwareInput } from "./types";
 
 const configuredBaseUrl = (import.meta.env.VITE_CLOUD_API_BASE_URL ?? "").trim();
 
@@ -146,6 +146,28 @@ export const api = {
     return request<Server[]>("/api/v1/servers");
   },
 
+  getServer(id: number): Promise<Server> {
+    return request<Server>(`/api/v1/servers/${id}`);
+  },
+
+  createServer(input: ServerInput): Promise<Server> {
+    return request<Server>("/api/v1/servers", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  },
+
+  updateServer(id: number, input: ServerInput): Promise<Server> {
+    return request<Server>(`/api/v1/servers/${id}`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  },
+
+  deleteServer(id: number): Promise<void> {
+    return request<void>(`/api/v1/servers/${id}`, { method: "DELETE" });
+  },
+
   listSoftware(): Promise<Software[]> {
     return request<Software[]>("/api/v1/software");
   },
@@ -161,10 +183,10 @@ export const api = {
     });
   },
 
-  updateSoftware(id: number, patch: SoftwarePatch): Promise<Software> {
+  updateSoftware(id: number, input: SoftwareInput): Promise<Software> {
     return request<Software>(`/api/v1/software/${id}`, {
-      method: "PATCH",
-      body: JSON.stringify(patch),
+      method: "POST",
+      body: JSON.stringify(input),
     });
   },
 };

@@ -287,6 +287,20 @@ textarea:disabled {
   background: #12684e;
 }
 
+.btn.danger,
+.server-actions .btn.danger {
+  border-color: #e6a8a1;
+  background: #fff5f4;
+  color: #c0392b;
+}
+
+.btn.danger:hover:not(:disabled),
+.server-actions .btn.danger:hover:not(:disabled) {
+  border-color: #c0392b;
+  background: #fdeceb;
+  color: #a93226;
+}
+
 .submit-btn {
   padding: 11px 28px;
   font-size: 13px;
@@ -444,6 +458,87 @@ article.software-card:hover {
   font-size: 10px;
 }
 
+.server-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.server-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid #e4e9ed;
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  text-align: left;
+}
+
+article.server-row {
+  transition: 0.15s;
+}
+
+article.server-row:hover {
+  border-color: #9bbfac;
+  box-shadow: 0 4px 12px rgb(38 53 68 / 5%);
+}
+
+.server-row .software-icon {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 7px;
+  font-size: 13px;
+}
+
+.server-info {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.server-info b {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.server-info small {
+  overflow: hidden;
+  color: #8a95a0;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.server-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #82909b;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.server-meta b {
+  color: #4d5b66;
+  font-weight: 650;
+}
+
+.server-actions {
+  display: flex;
+  gap: 6px;
+}
+
 .empty-state {
   padding: 35px 15px;
   border: 1px dashed #dce3e6;
@@ -549,6 +644,16 @@ article.software-card:hover {
   margin: 0 0 15px;
   font-size: 12px;
   font-weight: 670;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 16px;
+}
+
+.form-grid .span-2 {
+  grid-column: 1 / -1;
 }
 
 .hint {

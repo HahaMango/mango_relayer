@@ -4,10 +4,18 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, ApiError, loadStoredToken, setUnauthorizedHandler } from "./api/client";
 import type { Server, Software } from "./api/types";
 import LoginView from "./components/LoginView.vue";
+import ServerForm from "./components/ServerForm.vue";
+import ServerLibrary from "./components/ServerLibrary.vue";
 import SoftwareForm from "./components/SoftwareForm.vue";
 import SoftwareLibrary from "./components/SoftwareLibrary.vue";
 
-type View = { name: "library" } | { name: "create" } | { name: "edit"; software: Software };
+type View =
+  | { name: "library" }
+  | { name: "create" }
+  | { name: "edit"; software: Software }
+  | { name: "servers" }
+  | { name: "server-create" }
+  | { name: "server-edit"; server: Server };
 
 const booting = ref(true);
 const authenticated = ref(false);
@@ -94,9 +102,8 @@ const menus: { label: string; items: MenuItem[] }[] = [
   {
     label: "软件",
     items: [
+      { label: "软件列表", action: () => { view.value = { name: "library" }; } },
       { label: "新建软件", action: () => { view.value = { name: "create" }; } },
-      { label: "软件库", action: () => { view.value = { name: "library" }; } },
-      { label: "刷新当前页", separatorBefore: true, action: () => { void loadData(); } },
     ],
   },
   {
@@ -114,14 +121,10 @@ const menus: { label: string; items: MenuItem[] }[] = [
   {
     label: "服务器",
     items: [
-      { label: "服务器列表", hint: () => `${servers.value.length} 台`, action: () => { notice.value = "服务器管理暂未开放。"; } },
+      { label: "服务器列表", hint: () => `${servers.value.length} 台`, action: () => { view.value = { name: "servers" }; } },
       { label: "检查 SSH 连接", action: () => { notice.value = "SSH 检查暂未开放。"; } },
-      { label: "添加服务器", action: () => { notice.value = "服务器管理暂未开放。"; } },
+      { label: "添加服务器", action: () => { view.value = { name: "server-create" }; } },
     ],
-  },
-  {
-    label: "帮助",
-    items: [{ label: "关于 Mango Relayer", action: () => { notice.value = "Mango Relayer"; } }],
   },
 ];
 
@@ -200,9 +203,39 @@ function backToLibrary() {
   view.value = { name: "library" };
 }
 
+watch(
+  () => view.value.name,
+  (name) => {
+    if (name === "library" || name === "servers") {
+      void loadData();
+    }
+  },
+);
+
 async function onSaved() {
   view.value = { name: "library" };
   notice.value = "软件已保存。";
+}
+
+function openServers() {
+  view.value = { name: "servers" };
+}
+
+function openServerCreate() {
+  view.value = { name: "server-create" };
+}
+
+function openServerEdit(server: Server) {
+  view.value = { name: "server-edit", server };
+}
+
+async function onServerSaved() {
+  view.value = { name: "servers" };
+  notice.value = "服务器已保存。";
+}
+
+async function onServerDeleted() {
+  notice.value = "服务器已删除。";
   await loadData();
 }
 
@@ -301,12 +334,30 @@ onBeforeUnmount(() => {
       <LoginView v-else-if="!authenticated" :notice="notice" @authenticated="onAuthenticated" />
       <Transition v-else name="page" mode="out-in">
         <SoftwareForm
-          v-if="view.name !== 'library'"
+          v-if="view.name === 'create' || view.name === 'edit'"
           :key="view.name === 'edit' ? `edit-${view.software.id}` : 'create'"
           :software="view.name === 'edit' ? view.software : undefined"
           :servers="servers"
           @cancel="backToLibrary"
           @saved="onSaved"
+        />
+        <ServerForm
+          v-else-if="view.name === 'server-create' || view.name === 'server-edit'"
+          :key="view.name === 'server-edit' ? `server-edit-${view.server.id}` : 'server-create'"
+          :server="view.name === 'server-edit' ? view.server : undefined"
+          @cancel="openServers"
+          @saved="onServerSaved"
+        />
+        <ServerLibrary
+          v-else-if="view.name === 'servers'"
+          key="servers"
+          :servers="servers"
+          :loading="loading"
+          :error="error"
+          @refresh="loadData"
+          @create="openServerCreate"
+          @edit="openServerEdit"
+          @deleted="onServerDeleted"
         />
         <SoftwareLibrary
           v-else

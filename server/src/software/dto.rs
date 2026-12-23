@@ -52,7 +52,7 @@ impl From<SoftwareRow> for SoftwareResponse {
 }
 
 #[derive(Debug, Deserialize)]
-pub struct CreateSoftwareRequest {
+pub struct SoftwareRequest {
     pub software_key: String,
     pub name: String,
     #[serde(default)]
@@ -61,14 +61,4 @@ pub struct CreateSoftwareRequest {
     pub deploy_path: String,
     pub deploy_mode: String,
     pub server_ids: Vec<i32>,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct UpdateSoftwareRequest {
-    pub software_key: Option<String>,
-    pub name: Option<String>,
-    pub description: Option<String>,
-    pub deploy_path: Option<String>,
-    pub deploy_mode: Option<String>,
-    pub server_ids: Option<Vec<i32>>,
 }
