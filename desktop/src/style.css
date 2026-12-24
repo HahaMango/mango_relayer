@@ -1122,3 +1122,135 @@ article.server-row:hover {
     padding: 18px 14px 36px;
   }
 }
+
+.artifact-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.artifact-title b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.badge.artifact-type {
+  flex-shrink: 0;
+  background: #eef3f6;
+  color: #55636f;
+}
+
+.script-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.script-status {
+  color: #7a8691;
+  font-size: 11px;
+}
+
+.modal-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(24, 34, 43, 0.42);
+}
+
+.modal-card {
+  display: flex;
+  flex-direction: column;
+  width: min(680px, 100%);
+  max-height: calc(100vh - 40px);
+  padding: 16px;
+  border: 1px solid #dfe5e9;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 16px 48px rgba(30, 44, 56, 0.22);
+}
+
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.modal-head h3 {
+  margin: 0;
+  color: #2c3843;
+  font-size: 13px;
+  font-weight: 670;
+}
+
+.modal-close {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #7a8691;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.modal-close:hover {
+  background: #f1f4f6;
+  color: #36434f;
+}
+
+.script-textarea {
+  min-height: 280px;
+  font-family: Consolas, "Cascadia Mono", "Courier New", monospace;
+  font-size: 12px;
+}
+
+.script-preview {
+  flex: 1;
+  min-height: 120px;
+  max-height: 55vh;
+  margin: 0;
+  padding: 11px;
+  overflow: auto;
+  border: 1px solid #dfe5e9;
+  border-radius: 6px;
+  background: #f7f9fa;
+  color: #2b3742;
+  font-family: Consolas, "Cascadia Mono", "Courier New", monospace;
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.modal-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.modal-card.confirm-card {
+  width: min(420px, 100%);
+}
+
+.confirm-message {
+  margin: 0;
+  color: #5c6976;
+  font-size: 12px;
+  line-height: 1.7;
+  word-break: break-word;
+}
+
+.modal-spacer {
+  flex: 1;
+}

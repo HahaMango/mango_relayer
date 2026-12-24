@@ -215,6 +215,9 @@ export const api = {
     if (notes) {
       form.append("notes", notes);
     }
+    if (input.post_script?.trim()) {
+      form.append("post_script", input.post_script);
+    }
     form.append("file", input.file);
     return request<SoftwareVersion>(`/api/v1/software/${softwareId}/versions`, {
       method: "POST",

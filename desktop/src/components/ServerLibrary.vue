@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { api, ApiError } from "../api/client";
 import type { Server } from "../api/types";
+import ConfirmDialog from "./ConfirmDialog.vue";
 
 defineProps<{
   servers: Server[];
@@ -17,7 +18,14 @@ const emit = defineEmits<{
 }>();
 
 const deletingId = ref<number | null>(null);
+const deletingTarget = ref<Server | null>(null);
 const actionError = ref("");
+
+const deleteMessage = computed(() =>
+  deletingTarget.value
+    ? `确认删除服务器「${deletingTarget.value.name}」？删除后凭据将一并清除。`
+    : "",
+);
 
 function authLabel(authType: Server["auth_type"]): string {
   return authType === "key" ? "密钥认证" : "密码认证";
@@ -27,10 +35,14 @@ function credentialLabel(server: Server): string {
   return server.has_credential ? "已配置" : "未配置";
 }
 
-async function remove(server: Server) {
-  if (!window.confirm(`确认删除服务器「${server.name}」？删除后凭据将一并清除。`)) {
-    return;
-  }
+function remove(server: Server) {
+  deletingTarget.value = server;
+}
+
+async function confirmRemove() {
+  const server = deletingTarget.value;
+  if (!server) return;
+  deletingTarget.value = null;
   actionError.value = "";
   deletingId.value = server.id;
   try {
@@ -119,5 +131,15 @@ async function remove(server: Server) {
       <span>已加载 {{ servers.length }} 台服务器</span>
       <span>凭据仅保存在云端，界面不回显</span>
     </div>
+
+    <ConfirmDialog
+      v-if="deletingTarget"
+      title="删除服务器"
+      :message="deleteMessage"
+      confirm-text="删除"
+      danger
+      @confirm="confirmRemove"
+      @cancel="deletingTarget = null"
+    />
   </section>
 </template>

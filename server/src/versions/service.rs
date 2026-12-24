@@ -1,3 +1,5 @@
+use std::sync::{Arc, Mutex};
+
 use axum::extract::multipart::{Field, Multipart, MultipartError};
 use futures_util::{future, StreamExt, TryStreamExt};
 use uuid::Uuid;
@@ -10,6 +12,7 @@ use crate::{
 };
 
 use super::{
+    artifact::classify_artifact,
     dto::{NewVersion, SoftwareVersionResponse},
     repository,
 };
@@ -18,6 +21,8 @@ pub const MAX_ARTIFACT_SIZE: u64 = 1024 * 1024 * 1024;
 const MAX_VERSION_LENGTH: usize = 64;
 const MAX_NOTES_LENGTH: usize = 1024;
 const MAX_METADATA_FIELD_BYTES: usize = 16 * 1024;
+const MAX_POST_SCRIPT_BYTES: usize = 64 * 1024;
+const SNIFF_PREFIX_BYTES: usize = 512;
 
 pub struct ArtifactDownload {
     pub name: String,
@@ -164,6 +169,8 @@ struct UploadedFileInfo {
     name: String,
     size: u64,
     sha256: String,
+    ext: Option<String>,
+    kind: &'static str,
 }
 
 async fn parse_and_store(
@@ -174,6 +181,7 @@ async fn parse_and_store(
 ) -> Result<NewVersion, AppError> {
     let mut version_raw: Option<String> = None;
     let mut notes_raw: Option<String> = None;
+    let mut post_script_raw: Option<String> = None;
     let mut file_info: Option<UploadedFileInfo> = None;
 
     while let Some(field) = multipart.next_field().await.map_err(multipart_error)? {
@@ -203,6 +211,16 @@ async fn parse_and_store(
                 validate_notes(&value)?;
                 notes_raw = Some(value);
             }
+            "post_script" => {
+                if post_script_raw.is_some() {
+                    return Err(AppError::Validation(
+                        "post_script field must appear only once".to_owned(),
+                    ));
+                }
+                post_script_raw = Some(
+                    read_text_field_with_limit(field, "post_script", MAX_POST_SCRIPT_BYTES).await?,
+                );
+            }
             "file" => {
                 if file_info.is_some() {
                     return Err(AppError::Validation(
@@ -216,8 +234,15 @@ async fn parse_and_store(
                 let backend = state.storage.default_backend().map_err(map_storage_error)?;
                 let kind = backend.kind().to_owned();
                 let key = format!("software/{software_id}/{}", Uuid::new_v4());
-                let stream = limited_upload_stream(field);
+                let prefix = Arc::new(Mutex::new(Vec::with_capacity(SNIFF_PREFIX_BYTES)));
+                let stream = limited_upload_stream(field, Arc::clone(&prefix));
                 let stored = backend.put(&key, stream).await.map_err(map_storage_error)?;
+                let prefix_bytes = prefix
+                    .lock()
+                    .map(|buffer| buffer.clone())
+                    .unwrap_or_default();
+                let (artifact_ext, artifact_type) =
+                    classify_artifact(&artifact_name, &prefix_bytes);
 
                 *uploaded = Some((kind.clone(), key.clone()));
                 file_info = Some(UploadedFileInfo {
@@ -226,6 +251,8 @@ async fn parse_and_store(
                     name: artifact_name,
                     size: stored.size,
                     sha256: stored.sha256,
+                    ext: artifact_ext,
+                    kind: artifact_type,
                 });
             }
             _ => drain_field(field).await?,
@@ -237,6 +264,10 @@ async fn parse_and_store(
     let (version, sort_key) = validate_version(&version_raw)?;
     let notes = match notes_raw {
         Some(raw) => validate_notes(&raw)?,
+        None => None,
+    };
+    let post_script = match post_script_raw {
+        Some(raw) => validate_post_script(&raw)?,
         None => None,
     };
     let file = file_info.ok_or_else(|| AppError::Validation("file is required".to_owned()))?;
@@ -252,21 +283,34 @@ async fn parse_and_store(
         artifact_name: file.name,
         artifact_size,
         artifact_sha256: file.sha256,
+        artifact_ext: file.ext,
+        artifact_type: file.kind.to_owned(),
+        post_script,
     })
 }
 
-fn limited_upload_stream(field: Field<'_>) -> ArtifactStream<'_> {
+fn limited_upload_stream<'a>(
+    field: Field<'a>,
+    prefix: Arc<Mutex<Vec<u8>>>,
+) -> ArtifactStream<'a> {
     let limited = field
         .map_err(|error| {
             StorageError::InvalidInput(format!("invalid multipart upload: {}", error.body_text()))
         })
-        .scan(0u64, |total, result| {
+        .scan(0u64, move |total, result| {
             let item = match result {
                 Ok(chunk) => {
                     *total = total.saturating_add(chunk.len() as u64);
                     if *total > MAX_ARTIFACT_SIZE {
                         Some(Err(StorageError::TooLarge))
                     } else {
+                        if let Ok(mut buffer) = prefix.lock() {
+                            if buffer.len() < SNIFF_PREFIX_BYTES {
+                                let remaining = SNIFF_PREFIX_BYTES - buffer.len();
+                                let take = remaining.min(chunk.len());
+                                buffer.extend_from_slice(&chunk[..take]);
+                            }
+                        }
                         Some(Ok(chunk))
                     }
                 }
@@ -277,10 +321,18 @@ fn limited_upload_stream(field: Field<'_>) -> ArtifactStream<'_> {
     Box::pin(limited)
 }
 
-async fn read_text_field(mut field: Field<'_>, name: &str) -> Result<String, AppError> {
+async fn read_text_field(field: Field<'_>, name: &str) -> Result<String, AppError> {
+    read_text_field_with_limit(field, name, MAX_METADATA_FIELD_BYTES).await
+}
+
+async fn read_text_field_with_limit(
+    mut field: Field<'_>,
+    name: &str,
+    limit: usize,
+) -> Result<String, AppError> {
     let mut bytes = Vec::new();
     while let Some(chunk) = field.chunk().await.map_err(multipart_error)? {
-        if bytes.len().saturating_add(chunk.len()) > MAX_METADATA_FIELD_BYTES {
+        if bytes.len().saturating_add(chunk.len()) > limit {
             return Err(AppError::Validation(format!("{name} is too large")));
         }
         bytes.extend_from_slice(&chunk);
@@ -356,6 +408,18 @@ fn validate_notes(value: &str) -> Result<Option<String>, AppError> {
         )));
     }
     Ok(Some(trimmed.to_owned()))
+}
+
+fn validate_post_script(value: &str) -> Result<Option<String>, AppError> {
+    if value.trim().is_empty() {
+        return Ok(None);
+    }
+    if value.len() > MAX_POST_SCRIPT_BYTES {
+        return Err(AppError::Validation(format!(
+            "post_script must be at most {MAX_POST_SCRIPT_BYTES} bytes"
+        )));
+    }
+    Ok(Some(value.to_owned()))
 }
 
 fn normalize_artifact_name(raw: &str) -> Result<String, AppError> {

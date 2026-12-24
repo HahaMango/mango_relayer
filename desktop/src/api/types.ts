@@ -55,6 +55,9 @@ export interface SoftwareVersion {
   artifact_name: string;
   artifact_size: number;
   artifact_sha256: string;
+  artifact_ext: string | null;
+  artifact_type: "binary" | "archive" | "other";
+  post_script: string | null;
   artifact_storage: string;
   created_at: string;
   updated_at: string;
@@ -64,6 +67,7 @@ export interface VersionInput {
   version: string;
   notes?: string;
   file: File;
+  post_script?: string;
 }
 
 export interface ArtifactDownload {

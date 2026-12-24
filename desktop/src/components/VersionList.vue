@@ -2,6 +2,7 @@
 import { computed, ref } from "vue";
 import { api, ApiError } from "../api/client";
 import type { Software, SoftwareVersion } from "../api/types";
+import ConfirmDialog from "./ConfirmDialog.vue";
 
 const props = defineProps<{
   softwares: Software[];
@@ -21,8 +22,28 @@ const emit = defineEmits<{
 }>();
 
 const deletingId = ref<number | null>(null);
+const deletingTarget = ref<SoftwareVersion | null>(null);
 const downloadingId = ref<number | null>(null);
 const actionError = ref("");
+const scriptViewing = ref<SoftwareVersion | null>(null);
+
+const deleteMessage = computed(() => {
+  const version = deletingTarget.value;
+  if (!version) return "";
+  return `确认删除「${softwareName(version.software_id)}」的版本「${version.version}」？其构建产物将一并删除，且不可恢复。`;
+});
+
+const ARTIFACT_TYPE_LABELS: Record<string, string> = {
+  binary: "二进制",
+  archive: "压缩包",
+  other: "其他",
+};
+
+function artifactTypeLabel(version: SoftwareVersion): string {
+  const label = ARTIFACT_TYPE_LABELS[version.artifact_type] ?? "其他";
+  const ext = version.artifact_ext ? `.${version.artifact_ext}` : "无扩展名";
+  return `${label} · ${ext}`;
+}
 
 const activeSoftware = computed(
   () => props.softwares.find((software) => software.id === props.softwareFilterId) ?? null,
@@ -140,14 +161,14 @@ async function download(version: SoftwareVersion) {
   }
 }
 
-async function remove(version: SoftwareVersion) {
-  if (
-    !window.confirm(
-      `确认删除「${softwareName(version.software_id)}」的版本「${version.version}」？其构建产物将一并删除，且不可恢复。`,
-    )
-  ) {
-    return;
-  }
+function remove(version: SoftwareVersion) {
+  deletingTarget.value = version;
+}
+
+async function confirmRemove() {
+  const version = deletingTarget.value;
+  if (!version) return;
+  deletingTarget.value = null;
   actionError.value = "";
   deletingId.value = version.id;
   try {
@@ -225,7 +246,10 @@ async function remove(version: SoftwareVersion) {
         </div>
         <div class="version-notes">{{ version.notes || "暂无说明" }}</div>
         <div class="version-artifact">
-          <b :title="version.artifact_name">{{ version.artifact_name }}</b>
+          <div class="artifact-title">
+            <b :title="version.artifact_name">{{ version.artifact_name }}</b>
+            <span class="badge artifact-type">{{ artifactTypeLabel(version) }}</span>
+          </div>
           <small :title="version.artifact_sha256">
             {{ formatSize(version.artifact_size) }} · {{ version.artifact_storage }} · SHA-256
             {{ shortHash(version.artifact_sha256) }}
@@ -242,6 +266,15 @@ async function remove(version: SoftwareVersion) {
             {{ downloadingId === version.id ? "下载中…" : "下载" }}
           </button>
           <button
+            class="btn"
+            type="button"
+            :disabled="!version.post_script"
+            :title="version.post_script ? '查看后执行脚本' : '未填写后执行脚本'"
+            @click="scriptViewing = version"
+          >
+            查看脚本
+          </button>
+          <button
             class="btn danger"
             type="button"
             :disabled="deletingId === version.id"
@@ -256,5 +289,31 @@ async function remove(version: SoftwareVersion) {
     <div class="footnote">
       <span>已显示 {{ filteredVersions.length }} 个版本（共 {{ versions.length }} 个）</span>
     </div>
+
+    <div v-if="scriptViewing" class="modal-mask" @click.self="scriptViewing = null">
+      <div class="modal-card" role="dialog" aria-modal="true" aria-label="后执行脚本">
+        <div class="modal-head">
+          <h3>
+            {{ softwareName(scriptViewing.software_id) }} · {{ scriptViewing.version }} · 后执行脚本
+          </h3>
+          <button class="modal-close" type="button" aria-label="关闭" @click="scriptViewing = null">×</button>
+        </div>
+        <pre class="script-preview">{{ scriptViewing.post_script }}</pre>
+        <div class="modal-actions">
+          <span class="modal-spacer"></span>
+          <button class="btn primary" type="button" @click="scriptViewing = null">关闭</button>
+        </div>
+      </div>
+    </div>
+
+    <ConfirmDialog
+      v-if="deletingTarget"
+      title="删除版本"
+      :message="deleteMessage"
+      confirm-text="删除"
+      danger
+      @confirm="confirmRemove"
+      @cancel="deletingTarget = null"
+    />
   </section>
 </template>

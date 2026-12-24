@@ -19,6 +19,9 @@ const SELECT_VERSION_COLUMNS: &str = r#"
     artifact_name,
     artifact_size,
     artifact_sha256,
+    artifact_ext,
+    artifact_type,
+    post_script,
     created_at,
     updated_at
 "#;
@@ -69,10 +72,13 @@ pub async fn insert_version(
             artifact_name,
             artifact_size,
             artifact_sha256,
+            artifact_ext,
+            artifact_type,
+            post_script,
             created_at,
             updated_at
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $13)
         RETURNING {SELECT_VERSION_COLUMNS}
         "#
     );
@@ -87,6 +93,9 @@ pub async fn insert_version(
         .bind(&input.artifact_name)
         .bind(input.artifact_size)
         .bind(&input.artifact_sha256)
+        .bind(&input.artifact_ext)
+        .bind(&input.artifact_type)
+        .bind(&input.post_script)
         .bind(now)
         .fetch_one(conn)
         .await

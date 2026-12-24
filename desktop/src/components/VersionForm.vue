@@ -5,6 +5,7 @@ import type { Software } from "../api/types";
 
 const MAX_ARTIFACT_SIZE = 1024 * 1024 * 1024;
 const MAX_NOTES_LENGTH = 1024;
+const MAX_POST_SCRIPT_BYTES = 64 * 1024;
 
 const props = defineProps<{
   softwares: Software[];
@@ -33,9 +34,36 @@ const selectedSoftwareValue = computed({
 });
 const version = ref("");
 const notes = ref("");
+const postScript = ref("");
+const scriptDialogOpen = ref(false);
+const scriptDraft = ref("");
+const scriptError = ref("");
 const selectedFile = ref<File | null>(null);
 const saving = ref(false);
 const error = ref("");
+
+function scriptByteLength(value: string): number {
+  return new TextEncoder().encode(value).length;
+}
+
+function openScriptDialog() {
+  scriptDraft.value = postScript.value;
+  scriptError.value = "";
+  scriptDialogOpen.value = true;
+}
+
+function closeScriptDialog() {
+  scriptDialogOpen.value = false;
+}
+
+function confirmScript() {
+  if (scriptByteLength(scriptDraft.value) > MAX_POST_SCRIPT_BYTES) {
+    scriptError.value = "后执行脚本最大 64 KB";
+    return;
+  }
+  postScript.value = scriptDraft.value;
+  scriptDialogOpen.value = false;
+}
 
 const fileLabel = computed(() => {
   if (!selectedFile.value) return "尚未选择构建产物";
@@ -104,6 +132,10 @@ async function save() {
     error.value = "构建产物不能超过 1 GiB";
     return;
   }
+  if (scriptByteLength(postScript.value) > MAX_POST_SCRIPT_BYTES) {
+    error.value = "后执行脚本最大 64 KB";
+    return;
+  }
 
   saving.value = true;
   try {
@@ -112,6 +144,7 @@ async function save() {
       version: trimmedVersion,
       notes: trimmedNotes || undefined,
       file,
+      post_script: postScript.value.trim() ? postScript.value : undefined,
     });
     emit("saved", software.id);
   } catch (cause) {
@@ -197,6 +230,23 @@ async function save() {
         <p class="hint">仅支持单个产物，最大 1 GiB。</p>
       </div>
 
+      <div class="field">
+        <span class="label">后执行脚本</span>
+        <div class="script-row">
+          <button class="btn" type="button" :disabled="saving" @click="openScriptDialog">
+            {{ postScript.trim() ? "修改后执行脚本" : "填写后执行脚本" }}
+          </button>
+          <span class="script-status">
+            {{
+              postScript.trim()
+                ? `已填写（${scriptByteLength(postScript)} 字节）`
+                : "未填写（可选）"
+            }}
+          </span>
+        </div>
+        <p class="hint">创建时粘贴脚本内容，随版本保存，最长 64 KB。</p>
+      </div>
+
       <p v-if="error" class="error" role="alert">{{ error }}</p>
     </div>
 
@@ -205,6 +255,28 @@ async function save() {
       <button class="btn primary submit-btn" type="button" :disabled="saving || softwares.length === 0" @click="save">
         {{ saving ? "上传中…" : "创建版本" }}
       </button>
+    </div>
+
+    <div v-if="scriptDialogOpen" class="modal-mask" @click.self="closeScriptDialog">
+      <div class="modal-card" role="dialog" aria-modal="true" aria-label="后执行脚本">
+        <div class="modal-head">
+          <h3>后执行脚本</h3>
+          <button class="modal-close" type="button" aria-label="关闭" @click="closeScriptDialog">×</button>
+        </div>
+        <textarea
+          v-model="scriptDraft"
+          class="input textarea script-textarea"
+          spellcheck="false"
+          placeholder="在此粘贴后执行脚本…"
+        ></textarea>
+        <p v-if="scriptError" class="error" role="alert">{{ scriptError }}</p>
+        <div class="modal-actions">
+          <button class="btn danger" type="button" @click="scriptDraft = ''">清空</button>
+          <span class="modal-spacer"></span>
+          <button class="btn" type="button" @click="closeScriptDialog">取消</button>
+          <button class="btn primary" type="button" @click="confirmScript">确定</button>
+        </div>
+      </div>
     </div>
   </section>
 </template>
