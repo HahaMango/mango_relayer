@@ -16,6 +16,7 @@ const emit = defineEmits<{
 const name = ref(props.software?.name ?? "");
 const softwareKey = ref(props.software?.software_key ?? "");
 const description = ref(props.software?.description ?? "");
+const deployPath = ref(props.software?.deploy_path ?? "");
 const deployMode = ref<"auto" | "manual">(props.software?.deploy_mode ?? "auto");
 const selectedServerIds = ref<number[]>([...(props.software?.server_ids ?? [])]);
 const saving = ref(false);
@@ -52,6 +53,7 @@ async function save() {
     name: trimmedName,
     software_key: trimmedKey,
     description: description.value,
+    deploy_path: deployPath.value.trim(),
     deploy_mode: deployMode.value,
     server_ids: [...selectedServerIds.value].sort((left, right) => left - right),
   };
@@ -118,6 +120,17 @@ async function save() {
           placeholder="简要说明软件用途…"
           :disabled="saving"
         ></textarea>
+      </div>
+
+      <div class="field">
+        <span class="label">部署路径</span>
+        <input
+          v-model="deployPath"
+          class="input"
+          placeholder="例如 /opt/mango-relayer"
+          :disabled="saving"
+        />
+        <p class="hint">目标服务器上的部署目录，可留空。</p>
       </div>
 
       <div class="field">

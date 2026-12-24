@@ -43,6 +43,7 @@ export interface SoftwareInput {
   software_key: string;
   name: string;
   description: string;
+  deploy_path: string;
   deploy_mode: "auto" | "manual";
   server_ids: number[];
 }
