@@ -19,6 +19,8 @@ const emit = defineEmits<{
   create: [softwareId: number | null];
   deleted: [];
   filterChange: [softwareId: number | null];
+  release: [version: SoftwareVersion];
+  releases: [version: SoftwareVersion];
 }>();
 
 const deletingId = ref<number | null>(null);
@@ -257,6 +259,8 @@ async function confirmRemove() {
         </div>
         <div class="version-time">{{ formatTime(version.created_at) }}</div>
         <div class="version-actions">
+          <button class="btn primary" type="button" @click="emit('release', version)">发布</button>
+          <button class="btn" type="button" @click="emit('releases', version)">发布记录</button>
           <button
             class="btn"
             type="button"

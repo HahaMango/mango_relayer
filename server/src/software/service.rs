@@ -108,11 +108,17 @@ struct ValidatedSoftware {
 
 fn validate(payload: &SoftwareRequest) -> Result<ValidatedSoftware, AppError> {
     validate_deploy_mode(&payload.deploy_mode)?;
+    let deploy_path = validate_optional_text("deploy_path", &payload.deploy_path, 1024)?;
+    if deploy_path.as_deref().is_some_and(|path| !path.starts_with('/')) {
+        return Err(AppError::Validation(
+            "deploy_path must be an absolute path starting with '/'".to_owned(),
+        ));
+    }
     Ok(ValidatedSoftware {
         software_key: validate_required_text("software_key", &payload.software_key, 100)?,
         name: validate_required_text("name", &payload.name, 200)?,
         description: validate_optional_text("description", &payload.description, 512)?,
-        deploy_path: validate_optional_text("deploy_path", &payload.deploy_path, 1024)?,
+        deploy_path,
         server_ids: normalize_server_ids(&payload.server_ids)?,
     })
 }

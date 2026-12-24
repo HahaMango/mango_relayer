@@ -68,6 +68,10 @@ impl ArtifactStorage for LocalStorage {
         "local"
     }
 
+    fn local_path(&self, key: &str) -> Option<PathBuf> {
+        self.resolve_key(key).ok()
+    }
+
     async fn put(
         &self,
         key: &str,

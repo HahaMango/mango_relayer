@@ -85,6 +85,18 @@ pub async fn update(
     Ok(row.into())
 }
 
+pub async fn reset_host_key(state: &AppState, id: i32) -> Result<ServerResponse, AppError> {
+    let mut tx = state.db.begin().await?;
+    if !repository::clear_host_key(&mut tx, id).await? {
+        return Err(server_not_found());
+    }
+    let row = repository::find_server(&mut tx, id)
+        .await?
+        .ok_or_else(server_not_found)?;
+    tx.commit().await?;
+    Ok(row.into())
+}
+
 pub async fn delete(state: &AppState, id: i32) -> Result<(), AppError> {
     let mut tx = state.db.begin().await?;
     repository::find_server(&mut tx, id)

@@ -54,6 +54,10 @@ pub trait ArtifactStorage: Send + Sync {
     async fn open(&self, key: &str) -> Result<ArtifactStream<'static>, StorageError>;
 
     async fn delete(&self, key: &str) -> Result<(), StorageError>;
+
+    fn local_path(&self, _key: &str) -> Option<PathBuf> {
+        None
+    }
 }
 
 pub struct StorageRegistry {

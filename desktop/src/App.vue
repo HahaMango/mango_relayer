@@ -4,6 +4,9 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, ApiError, loadStoredToken, setUnauthorizedHandler } from "./api/client";
 import type { Server, Software, SoftwareVersion } from "./api/types";
 import LoginView from "./components/LoginView.vue";
+import ReleaseDetail from "./components/ReleaseDetail.vue";
+import ReleaseForm from "./components/ReleaseForm.vue";
+import ReleaseList from "./components/ReleaseList.vue";
 import ServerForm from "./components/ServerForm.vue";
 import ServerLibrary from "./components/ServerLibrary.vue";
 import SoftwareForm from "./components/SoftwareForm.vue";
@@ -17,6 +20,9 @@ type View =
   | { name: "edit"; software: Software }
   | { name: "versions" }
   | { name: "version-create"; softwareId: number | null }
+  | { name: "release-create"; software: Software; version: SoftwareVersion }
+  | { name: "release-detail"; batchId: string }
+  | { name: "releases"; softwareId: number | null; versionId: number | null }
   | { name: "servers" }
   | { name: "server-create" }
   | { name: "server-edit"; server: Server };
@@ -126,7 +132,7 @@ const menus: { label: string; items: MenuItem[] }[] = [
   },
   {
     label: "发布",
-    items: [{ label: "发布记录", action: () => { notice.value = "发布功能暂未开放。"; } }],
+    items: [{ label: "发布记录", action: () => { showReleases(null, null); } }],
   },
   {
     label: "服务器",
@@ -308,6 +314,32 @@ async function onVersionSaved(softwareId: number) {
   versionFilterId.value = softwareId;
   view.value = { name: "versions" };
   await Promise.all([loadAllVersions(), loadData()]);
+}
+
+function openReleaseCreate(version: SoftwareVersion) {
+  const software = softwares.value.find((item) => item.id === version.software_id);
+  if (!software) {
+    notice.value = "未找到版本所属的软件，请刷新后重试。";
+    return;
+  }
+  view.value = { name: "release-create", software, version };
+}
+
+function onReleaseSubmitted(batchId: string) {
+  notice.value = "发布已开始。";
+  view.value = { name: "release-detail", batchId };
+}
+
+function showReleases(softwareId: number | null, versionId: number | null) {
+  view.value = { name: "releases", softwareId, versionId };
+}
+
+function openReleaseDetail(batchId: string) {
+  view.value = { name: "release-detail", batchId };
+}
+
+function openReleasesForVersion(version: SoftwareVersion) {
+  showReleases(version.software_id, version.id);
 }
 
 async function onVersionDeleted() {
@@ -493,6 +525,32 @@ onBeforeUnmount(() => {
           @create="showVersionCreate"
           @deleted="onVersionDeleted"
           @filter-change="onVersionFilterChange"
+          @release="openReleaseCreate"
+          @releases="openReleasesForVersion"
+        />
+        <ReleaseForm
+          v-else-if="view.name === 'release-create'"
+          key="release-create"
+          :software="view.software"
+          :version="view.version"
+          :servers="servers"
+          @cancel="showVersions"
+          @submitted="onReleaseSubmitted"
+        />
+        <ReleaseDetail
+          v-else-if="view.name === 'release-detail'"
+          :key="`release-${view.batchId}`"
+          :batch-id="view.batchId"
+          @back="showReleases(null, null)"
+        />
+        <ReleaseList
+          v-else-if="view.name === 'releases'"
+          :key="`releases-${view.softwareId}-${view.versionId}`"
+          :softwares="softwares"
+          :initial-software-id="view.softwareId"
+          :initial-version-id="view.versionId"
+          @back="backToLibrary"
+          @open="openReleaseDetail"
         />
         <SoftwareLibrary
           v-else

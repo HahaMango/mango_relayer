@@ -92,7 +92,6 @@ pub fn seal(
     })
 }
 
-#[allow(dead_code)]
 pub fn open(
     key: &[u8; 32],
     id: i32,

@@ -8,7 +8,7 @@ use axum::{
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
 use crate::{
-    auth, routes, servers, software, state::AppState, versions,
+    auth, releases, routes, servers, software, state::AppState, versions,
 };
 
 pub fn build_router(state: AppState) -> Router {
@@ -28,6 +28,10 @@ pub fn build_router(state: AppState) -> Router {
             get(servers::routes::get_server)
                 .post(servers::routes::update_server)
                 .delete(servers::routes::delete_server),
+        )
+        .route(
+            "/api/v1/servers/{id}/host-key/reset",
+            post(servers::routes::reset_host_key),
         )
         .route(
             "/api/v1/software",
@@ -50,6 +54,15 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/api/v1/software/{software_id}/versions/{version_id}/artifact",
             get(versions::routes::download_artifact),
+        )
+        .route(
+            "/api/v1/software/{software_id}/versions/{version_id}/releases",
+            post(releases::routes::create_release),
+        )
+        .route("/api/v1/releases", get(releases::routes::list_releases))
+        .route(
+            "/api/v1/releases/{batch_id}",
+            get(releases::routes::get_release),
         )
         .route_layer(middleware::from_fn_with_state(
             state.clone(),

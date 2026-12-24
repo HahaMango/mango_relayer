@@ -1,0 +1,13 @@
+pub const ARCHIVE_MAX_TOTAL_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+pub const ARCHIVE_MAX_ENTRIES: u64 = 100_000;
+pub const ARCHIVE_MAX_PATH_BYTES: usize = 1024;
+
+pub const SCRIPT_TIMEOUT_SECS: u64 = 300;
+pub const RELEASE_CONCURRENCY: usize = 4;
+pub const LOG_TAIL_BYTES: usize = 64 * 1024;
+pub const UPLOAD_CHUNK_BYTES: usize = 64 * 1024;
+pub const PROGRESS_MIN_INTERVAL_SECS: u64 = 1;
+pub const REMOTE_COMMAND_BATCH: usize = 200;
+
+pub const SSH_CONNECT_TIMEOUT_SECS: u64 = 20;
+pub const SSH_INACTIVITY_TIMEOUT_SECS: u64 = 120;

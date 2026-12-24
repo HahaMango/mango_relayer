@@ -227,7 +227,7 @@ async function save() {
           <span class="file-picker-text">{{ fileLabel }}</span>
           <span class="browse">{{ selectedFile ? "重新选择" : "浏览文件" }}</span>
         </label>
-        <p class="hint">仅支持单个产物，最大 1 GiB。</p>
+        <p class="hint">仅支持单个产物，最大 1 GiB。压缩包仅支持 zip、jar、war、tar、tar.gz、tgz、tar.bz2、tbz2、tar.xz、txz、tar.zst、zst，其他格式将被拒绝。</p>
       </div>
 
       <div class="field">

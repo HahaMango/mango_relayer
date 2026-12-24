@@ -1,7 +1,10 @@
 mod app;
+mod archive;
 mod auth;
 mod config;
 mod error;
+mod limits;
+mod releases;
 mod routes;
 mod servers;
 mod software;
@@ -39,6 +42,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     sqlx::migrate!("./migrations").run(&pool).await?;
     info!("database migrations applied");
+
+    releases::service::recover_interrupted(&pool, &config.artifact_dir).await?;
 
     let listener = TcpListener::bind(config.addr).await?;
     info!(address = %listener.local_addr()?, "server listening");

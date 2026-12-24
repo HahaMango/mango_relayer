@@ -8,6 +8,12 @@ pub fn now_local() -> NaiveDateTime {
     Utc::now().with_timezone(&offset).naive_local()
 }
 
+pub struct CredentialMaterial {
+    pub auth_type: String,
+    pub sealed: Option<SealedCredential>,
+    pub host_key_fingerprint: Option<String>,
+}
+
 const SELECT_SERVER: &str = r#"
     SELECT
         id,
@@ -19,10 +25,65 @@ const SELECT_SERVER: &str = r#"
         auth_type,
         credential_ciphertext IS NOT NULL AS has_credential,
         credential_updated_at,
+        host_key_fingerprint,
         created_at,
         updated_at
     FROM servers
 "#;
+
+pub async fn find_credential_material(
+    conn: &mut PgConnection,
+    id: i32,
+) -> Result<Option<CredentialMaterial>, sqlx::Error> {
+    let Some(row) = sqlx::query(
+        "SELECT auth_type, credential_ciphertext, credential_nonce, credential_key_version, host_key_fingerprint FROM servers WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(conn)
+    .await?
+    else {
+        return Ok(None);
+    };
+
+    let ciphertext: Option<Vec<u8>> = row.try_get("credential_ciphertext")?;
+    let nonce: Option<Vec<u8>> = row.try_get("credential_nonce")?;
+    let key_version: Option<i16> = row.try_get("credential_key_version")?;
+    let sealed = match (ciphertext, nonce, key_version) {
+        (Some(ciphertext), Some(nonce), Some(key_version)) => Some(SealedCredential {
+            ciphertext,
+            nonce,
+            key_version,
+        }),
+        _ => None,
+    };
+
+    Ok(Some(CredentialMaterial {
+        auth_type: row.try_get("auth_type")?,
+        sealed,
+        host_key_fingerprint: row.try_get("host_key_fingerprint")?,
+    }))
+}
+
+pub async fn store_host_key_if_empty(
+    conn: &mut PgConnection,
+    id: i32,
+    fingerprint: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE servers SET host_key_fingerprint = $1 WHERE id = $2 AND host_key_fingerprint IS NULL")
+        .bind(fingerprint)
+        .bind(id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+pub async fn clear_host_key(conn: &mut PgConnection, id: i32) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query("UPDATE servers SET host_key_fingerprint = NULL WHERE id = $1")
+        .bind(id)
+        .execute(conn)
+        .await?;
+    Ok(result.rows_affected() > 0)
+}
 
 pub async fn list_servers(conn: &mut PgConnection) -> Result<Vec<ServerRow>, sqlx::Error> {
     let query = format!("{SELECT_SERVER} ORDER BY id");

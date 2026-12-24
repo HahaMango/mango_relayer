@@ -54,6 +54,17 @@ pub async fn find_version(
         .await
 }
 
+pub async fn find_version_by_id(
+    conn: &mut PgConnection,
+    version_id: i32,
+) -> Result<Option<SoftwareVersionRow>, sqlx::Error> {
+    let query = format!("SELECT {SELECT_VERSION_COLUMNS} FROM software_versions WHERE id = $1");
+    sqlx::query_as::<_, SoftwareVersionRow>(&query)
+        .bind(version_id)
+        .fetch_optional(conn)
+        .await
+}
+
 pub async fn insert_version(
     conn: &mut PgConnection,
     software_id: i32,

@@ -1,6 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
   ArtifactDownload,
+  ReleaseBatchDetail,
+  ReleaseBatchSummary,
+  ReleaseListFilter,
   Server,
   ServerInput,
   Software,
@@ -176,6 +179,10 @@ export const api = {
     return request<void>(`/api/v1/servers/${id}`, { method: "DELETE" });
   },
 
+  resetServerHostKey(id: number): Promise<Server> {
+    return request<Server>(`/api/v1/servers/${id}/host-key/reset`, { method: "POST" });
+  },
+
   listSoftware(): Promise<Software[]> {
     return request<Software[]>("/api/v1/software");
   },
@@ -229,6 +236,33 @@ export const api = {
     return request<void>(`/api/v1/software/${softwareId}/versions/${versionId}`, {
       method: "DELETE",
     });
+  },
+
+  createRelease(
+    softwareId: number,
+    versionId: number,
+    serverIds: number[],
+  ): Promise<ReleaseBatchDetail> {
+    return request<ReleaseBatchDetail>(
+      `/api/v1/software/${softwareId}/versions/${versionId}/releases`,
+      {
+        method: "POST",
+        body: JSON.stringify({ server_ids: serverIds }),
+      },
+    );
+  },
+
+  listReleases(filter: ReleaseListFilter = {}): Promise<ReleaseBatchSummary[]> {
+    const params = new URLSearchParams();
+    if (filter.software_id != null) params.set("software_id", String(filter.software_id));
+    if (filter.version_id != null) params.set("version_id", String(filter.version_id));
+    if (filter.status) params.set("status", filter.status);
+    const query = params.toString();
+    return request<ReleaseBatchSummary[]>(`/api/v1/releases${query ? `?${query}` : ""}`);
+  },
+
+  getRelease(batchId: string): Promise<ReleaseBatchDetail> {
+    return request<ReleaseBatchDetail>(`/api/v1/releases/${batchId}`);
   },
 
   async downloadVersionArtifact(

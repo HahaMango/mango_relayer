@@ -37,6 +37,13 @@ pub async fn update_server(
     Ok(Json(service::update(&state, id, payload).await?))
 }
 
+pub async fn reset_host_key(
+    State(state): State<AppState>,
+    Path(id): Path<i32>,
+) -> Result<Json<ServerResponse>, AppError> {
+    Ok(Json(service::reset_host_key(&state, id).await?))
+}
+
 pub async fn delete_server(
     State(state): State<AppState>,
     Path(id): Path<i32>,

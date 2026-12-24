@@ -5,7 +5,9 @@ use futures_util::{future, StreamExt, TryStreamExt};
 use uuid::Uuid;
 
 use crate::{
+    archive::ExtractLimits,
     error::AppError,
+    releases,
     software::repository as software_repository,
     state::AppState,
     storage::{ArtifactStream, StorageError},
@@ -68,12 +70,16 @@ pub async fn create(
     let mut uploaded: Option<(String, String)> = None;
     let result = async {
         let prepared = parse_and_store(state, software_id, multipart, &mut uploaded).await?;
+        validate_archive(state, &prepared).await?;
         persist(state, software_id, prepared).await
     }
     .await;
 
     match result {
-        Ok(response) => Ok(response),
+        Ok(response) => {
+            releases::service::trigger_auto(state, software_id, response.id).await;
+            Ok(response)
+        }
         Err(error) => {
             if let Some((kind, key)) = uploaded {
                 delete_artifact_quietly(state, &kind, &key).await;
@@ -85,6 +91,11 @@ pub async fn create(
 
 pub async fn delete(state: &AppState, software_id: i32, version_id: i32) -> Result<(), AppError> {
     let mut tx = state.db.begin().await?;
+    if releases::repository::has_release_records(&mut tx, version_id).await? {
+        return Err(AppError::Conflict(
+            "version has release records and cannot be deleted".to_owned(),
+        ));
+    }
     let row = repository::delete_version(&mut tx, software_id, version_id)
         .await?
         .ok_or_else(version_not_found)?;
@@ -140,6 +151,39 @@ async fn ensure_software_exists(
         return Err(AppError::NotFound("software not found".to_owned()));
     }
     Ok(())
+}
+
+async fn validate_archive(state: &AppState, fields: &NewVersion) -> Result<(), AppError> {
+    if fields.artifact_type != "archive" {
+        return Ok(());
+    }
+
+    let extractor = state
+        .archives
+        .get(fields.artifact_ext.as_deref())
+        .map_err(|error| AppError::Validation(error.to_string()))?;
+    let backend = state
+        .storage
+        .get(&fields.artifact_storage)
+        .map_err(map_storage_error)?;
+    let archive = backend
+        .local_path(&fields.artifact_key)
+        .ok_or_else(|| AppError::Internal("artifact storage backend is not available".to_owned()))?;
+
+    let scratch = state
+        .config
+        .artifact_dir
+        .join(format!(".validate-{}", Uuid::new_v4()));
+    let dest = scratch.clone();
+    let limits = ExtractLimits::default();
+    let result = tokio::task::spawn_blocking(move || extractor.extract(&archive, &dest, &limits))
+        .await
+        .map_err(|error| AppError::Internal(format!("archive validation failed: {error}")))?;
+    let _ = tokio::fs::remove_dir_all(&scratch).await;
+
+    result
+        .map(|_| ())
+        .map_err(|error| AppError::Validation(format!("invalid archive: {error}")))
 }
 
 async fn persist(

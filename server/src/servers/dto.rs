@@ -13,6 +13,7 @@ pub struct ServerRow {
     pub auth_type: String,
     pub has_credential: bool,
     pub credential_updated_at: Option<NaiveDateTime>,
+    pub host_key_fingerprint: Option<String>,
     pub created_at: NaiveDateTime,
     pub updated_at: NaiveDateTime,
 }
@@ -28,6 +29,7 @@ pub struct ServerResponse {
     pub auth_type: String,
     pub has_credential: bool,
     pub credential_updated_at: Option<NaiveDateTime>,
+    pub host_key_fingerprint: Option<String>,
     pub created_at: NaiveDateTime,
     pub updated_at: NaiveDateTime,
 }
@@ -44,6 +46,7 @@ impl From<ServerRow> for ServerResponse {
             auth_type: row.auth_type,
             has_credential: row.has_credential,
             credential_updated_at: row.credential_updated_at,
+            host_key_fingerprint: row.host_key_fingerprint,
             created_at: row.created_at,
             updated_at: row.updated_at,
         }

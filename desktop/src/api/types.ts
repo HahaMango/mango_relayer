@@ -8,6 +8,7 @@ export interface Server {
   auth_type: "key" | "password";
   has_credential: boolean;
   credential_updated_at: string | null;
+  host_key_fingerprint: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -74,4 +75,68 @@ export interface VersionInput {
 export interface ArtifactDownload {
   blob: Blob;
   filename: string;
+}
+
+export type ReleaseRecordStatus = "pending" | "running" | "success" | "failed";
+
+export type ReleaseBatchStatus = "running" | "success" | "failed" | "partial";
+
+export interface ReleaseBatchSummary {
+  batch_id: string;
+  status: ReleaseBatchStatus;
+  trigger: "auto" | "manual";
+  software_id: number;
+  software_name: string;
+  version_id: number;
+  version: string;
+  server_count: number;
+  success_count: number;
+  failed_count: number;
+  active_count: number;
+  server_names: string[];
+  created_at: string;
+}
+
+export interface ReleaseRecord {
+  id: number;
+  server_id: number;
+  server_name: string;
+  host: string;
+  port: number;
+  login_user: string;
+  deploy_path: string;
+  status: ReleaseRecordStatus;
+  current_step: string | null;
+  uploaded_bytes: number;
+  total_bytes: number;
+  completed_files: number;
+  total_files: number;
+  error_message: string | null;
+  log_tail: string | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+export interface ReleaseBatchDetail {
+  batch_id: string;
+  status: ReleaseBatchStatus;
+  trigger: "auto" | "manual";
+  software_id: number;
+  software_name: string;
+  version_id: number;
+  version: string;
+  artifact_name: string;
+  artifact_size: number;
+  artifact_sha256: string;
+  artifact_type: "binary" | "archive" | "other";
+  post_script: string | null;
+  created_at: string;
+  records: ReleaseRecord[];
+}
+
+export interface ReleaseListFilter {
+  software_id?: number | null;
+  version_id?: number | null;
+  status?: ReleaseBatchStatus | null;
 }

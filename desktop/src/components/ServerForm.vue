@@ -2,6 +2,7 @@
 import { computed, ref } from "vue";
 import { api, ApiError } from "../api/client";
 import type { Server, ServerInput } from "../api/types";
+import ConfirmDialog from "./ConfirmDialog.vue";
 
 const props = defineProps<{
   server?: Server;
@@ -23,6 +24,9 @@ const privateKey = ref("");
 const passphrase = ref("");
 const saving = ref(false);
 const error = ref("");
+const fingerprint = ref<string | null>(props.server?.host_key_fingerprint ?? null);
+const resetting = ref(false);
+const confirmingReset = ref(false);
 
 const authChanged = computed(() => props.server !== undefined && authType.value !== props.server.auth_type);
 
@@ -49,6 +53,24 @@ function credentialPayload(): Pick<ServerInput, "password" | "private_key" | "pa
     ...(privateKey.value ? { private_key: privateKey.value } : {}),
     ...(privateKey.value && passphrase.value ? { passphrase: passphrase.value } : {}),
   };
+}
+
+async function resetFingerprint() {
+  if (!props.server) return;
+  confirmingReset.value = false;
+  error.value = "";
+  resetting.value = true;
+  try {
+    const updated = await api.resetServerHostKey(props.server.id);
+    fingerprint.value = updated.host_key_fingerprint;
+  } catch (cause) {
+    if (cause instanceof ApiError && cause.status === 401) {
+      return;
+    }
+    error.value = cause instanceof Error ? cause.message : String(cause);
+  } finally {
+    resetting.value = false;
+  }
 }
 
 async function save() {
@@ -224,8 +246,33 @@ async function save() {
         </template>
       </div>
 
+      <div v-if="server" class="field span-2">
+        <span class="label">主机指纹</span>
+        <span>{{ fingerprint ?? "未记录（首次发布时自动信任）" }}</span>
+        <div class="actions">
+          <button
+            class="btn"
+            type="button"
+            :disabled="saving || resetting || !fingerprint"
+            @click="confirmingReset = true"
+          >
+            {{ resetting ? "重置中…" : "重置主机指纹" }}
+          </button>
+        </div>
+      </div>
+
       <p v-if="error" class="error" role="alert">{{ error }}</p>
     </div>
+
+    <ConfirmDialog
+      v-if="confirmingReset"
+      title="重置主机指纹"
+      message="重置后下次发布将重新信任该服务器的主机指纹，请确认服务器身份可信。"
+      confirm-text="重置"
+      danger
+      @confirm="resetFingerprint"
+      @cancel="confirmingReset = false"
+    />
 
     <div class="form-footer">
       <span class="autosave">凭据加密保存在云端，保存后不再回显</span>
