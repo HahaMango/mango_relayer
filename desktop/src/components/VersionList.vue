@@ -6,6 +6,7 @@ import type { Software, SoftwareVersion } from "../api/types";
 const props = defineProps<{
   softwares: Software[];
   softwareFilterId: number | null;
+  contextSoftwareId: number | null;
   versions: SoftwareVersion[];
   loading: boolean;
   error: string;
@@ -25,6 +26,10 @@ const actionError = ref("");
 
 const activeSoftware = computed(
   () => props.softwares.find((software) => software.id === props.softwareFilterId) ?? null,
+);
+
+const contextSoftware = computed(
+  () => props.softwares.find((software) => software.id === props.contextSoftwareId) ?? null,
 );
 
 const selectedFilter = computed({
@@ -163,7 +168,7 @@ async function remove(version: SoftwareVersion) {
   <section class="page">
     <div class="toolbar">
       <div class="crumb">
-        工作区 / {{ activeSoftware ? `${activeSoftware.name} / ` : "" }}版本
+        工作区 / {{ contextSoftware ? `${contextSoftware.name} / ` : "" }}版本
       </div>
       <div class="actions">
         <button class="btn" type="button" @click="emit('back')">← 软件库</button>
@@ -174,17 +179,17 @@ async function remove(version: SoftwareVersion) {
 
     <div class="title-row">
       <div>
-        <h1>{{ activeSoftware ? `${activeSoftware.name} · 版本` : "版本列表" }}</h1>
-        <p v-if="activeSoftware">
-          {{ activeSoftware.software_key }} · 最新版本
-          <b>{{ activeSoftware.latest_version ?? "暂无" }}</b>
+        <h1>{{ contextSoftware ? `${contextSoftware.name} · 版本` : "版本列表" }}</h1>
+        <p v-if="contextSoftware">
+          {{ contextSoftware.software_key }} · 最新版本
+          <b>{{ contextSoftware.latest_version ?? "暂无" }}</b>
         </p>
       </div>
       <span class="badge ok">{{ filteredVersions.length }} 个版本</span>
     </div>
 
     <div class="version-filterbar">
-      <label class="version-filter">
+      <div class="version-filter">
         <span>软件筛选</span>
         <select v-model="selectedFilter" class="software-filter">
           <option value="">全部软件</option>
@@ -192,7 +197,7 @@ async function remove(version: SoftwareVersion) {
             {{ software.name }}（{{ software.software_key }}）
           </option>
         </select>
-      </label>
+      </div>
       <span class="filter-summary">显示 {{ filteredVersions.length }} / {{ versions.length }} 个版本</span>
     </div>
 

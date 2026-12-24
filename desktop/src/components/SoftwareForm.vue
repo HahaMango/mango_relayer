@@ -95,30 +95,30 @@ async function save() {
     <div class="form-card software-form">
       <h2 class="form-title">软件信息</h2>
 
-      <label class="field">
-        <span>软件名称 <i class="req">*</i></span>
+      <div class="field">
+        <span class="label">软件名称 <i class="req">*</i></span>
         <input v-model="name" class="input" placeholder="例如 Mango Relayer" :disabled="saving" />
-      </label>
+      </div>
 
-      <label class="field">
-        <span>软件标识 <i class="req">*</i></span>
+      <div class="field">
+        <span class="label">软件标识 <i class="req">*</i></span>
         <input
           v-model="softwareKey"
           class="input software-key"
           placeholder="例如 mango-relayer"
           :disabled="saving"
         />
-      </label>
+      </div>
 
-      <label class="field">
-        <span>软件说明</span>
+      <div class="field">
+        <span class="label">软件说明</span>
         <textarea
           v-model="description"
           class="input textarea"
           placeholder="简要说明软件用途…"
           :disabled="saving"
         ></textarea>
-      </label>
+      </div>
 
       <div class="field">
         <span class="label">部署模式</span>

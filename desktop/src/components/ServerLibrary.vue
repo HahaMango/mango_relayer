@@ -76,7 +76,16 @@ async function remove(server: Server) {
       暂无服务器，点击「新建服务器」添加第一台。
     </div>
     <div v-else class="server-list">
-      <article v-for="server in servers" :key="server.id" class="server-row">
+      <article
+        v-for="server in servers"
+        :key="server.id"
+        class="server-row"
+        role="button"
+        tabindex="0"
+        @click="emit('edit', server)"
+        @keydown.enter.prevent="emit('edit', server)"
+        @keydown.space.prevent="emit('edit', server)"
+      >
         <span class="software-icon">
           <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2" y="2.5" width="12" height="4.5" rx="1" />
@@ -84,7 +93,7 @@ async function remove(server: Server) {
             <path d="M4.5 4.75h.01M4.5 11.25h.01" />
           </svg>
         </span>
-        <button class="server-info" type="button" @click="emit('edit', server)">
+        <button class="server-info" type="button" @click.stop="emit('edit', server)">
           <b>{{ server.name }}</b>
           <small>{{ server.login_user }}@{{ server.host }}:{{ server.port }}</small>
         </button>
@@ -98,7 +107,7 @@ async function remove(server: Server) {
             class="btn card-edit danger"
             type="button"
             :disabled="deletingId === server.id"
-            @click="remove(server)"
+            @click.stop="remove(server)"
           >
             删除
           </button>

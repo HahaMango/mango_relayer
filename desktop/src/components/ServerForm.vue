@@ -32,6 +32,8 @@ const credentialHint = computed(() => {
   return props.server ? "未配置" : "保存后不再回显";
 });
 
+const hasExistingCredential = computed(() => !!props.server?.has_credential && !authChanged.value);
+
 function switchAuth(type: "key" | "password") {
   authType.value = type;
   password.value = "";
@@ -135,30 +137,30 @@ async function save() {
       <h2 class="form-title">服务器信息</h2>
 
       <div class="form-grid">
-        <label class="field span-2">
-          <span>服务器名称 <i class="req">*</i></span>
+        <div class="field span-2">
+          <span class="label">服务器名称 <i class="req">*</i></span>
           <input v-model="name" class="input" placeholder="例如 prod-web-01" :disabled="saving" />
-        </label>
-
-        <label class="field">
-          <span>地址 <i class="req">*</i></span>
-          <input v-model="host" class="input" placeholder="例如 10.0.0.12" :disabled="saving" />
-        </label>
+        </div>
 
         <div class="field">
-          <span>端口 <i class="req">*</i></span>
+          <span class="label">地址 <i class="req">*</i></span>
+          <input v-model="host" class="input" placeholder="例如 10.0.0.12" :disabled="saving" />
+        </div>
+
+        <div class="field">
+          <span class="label">端口 <i class="req">*</i></span>
           <input v-model.number="port" class="input" type="number" min="1" max="65535" :disabled="saving" />
         </div>
 
-        <label class="field">
-          <span>登录用户 <i class="req">*</i></span>
+        <div class="field">
+          <span class="label">登录用户 <i class="req">*</i></span>
           <input v-model="loginUser" class="input" placeholder="例如 deploy" :disabled="saving" />
-        </label>
+        </div>
 
-        <label class="field">
-          <span>环境 <i class="req">*</i></span>
+        <div class="field">
+          <span class="label">环境 <i class="req">*</i></span>
           <input v-model="environment" class="input" placeholder="例如 production" :disabled="saving" />
-        </label>
+        </div>
 
         <div class="field span-2">
           <span>认证方式 <i class="req">*</i></span>
@@ -182,34 +184,34 @@ async function save() {
           </div>
         </div>
 
-        <label v-if="authType === 'password'" class="field span-2">
-          <span>登录密码 <i class="req">*</i></span>
+        <div v-if="authType === 'password'" class="field span-2">
+          <span class="label">登录密码 <i class="req">*</i></span>
           <input
             v-model="password"
             class="input"
             type="password"
             autocomplete="new-password"
-            placeholder="请输入登录密码"
+            :placeholder="hasExistingCredential ? '••••••••' : '请输入登录密码'"
             :disabled="saving"
           />
           <p class="hint">{{ credentialHint }}</p>
-        </label>
+        </div>
 
         <template v-else>
-          <label class="field span-2">
-            <span>私钥内容 <i class="req">*</i></span>
+          <div class="field span-2">
+            <span class="label">私钥内容 <i class="req">*</i></span>
             <textarea
               v-model="privateKey"
               class="input textarea"
               spellcheck="false"
-              placeholder="粘贴私钥内容（PEM）"
+              :placeholder="hasExistingCredential ? '••••••••••••••••' : '粘贴私钥内容（PEM）'"
               :disabled="saving"
             ></textarea>
             <p class="hint">{{ credentialHint }}</p>
-          </label>
+          </div>
 
-          <label class="field span-2">
-            <span>私钥口令（可选）</span>
+          <div class="field span-2">
+            <span class="label">私钥口令（可选）</span>
             <input
               v-model="passphrase"
               class="input"
@@ -218,7 +220,7 @@ async function save() {
               :disabled="saving"
             />
             <p class="hint">口令随私钥整体替换；仅在填写私钥时生效。</p>
-          </label>
+          </div>
         </template>
       </div>
 

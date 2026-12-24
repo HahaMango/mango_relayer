@@ -478,6 +478,7 @@ article.software-card:hover {
 }
 
 article.server-row {
+  cursor: pointer;
   transition: 0.15s;
 }
 
@@ -1003,13 +1004,14 @@ article.server-row:hover {
   font-size: 10px;
 }
 
-.version-form {
-  max-width: 680px;
+.version-input {
+  font-weight: 650;
 }
 
-.version-input {
-  max-width: 220px;
-  font-weight: 650;
+.software-select {
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
 }
 
 .software-mark {

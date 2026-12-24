@@ -16,7 +16,7 @@ type View =
   | { name: "create" }
   | { name: "edit"; software: Software }
   | { name: "versions" }
-  | { name: "version-create" }
+  | { name: "version-create"; softwareId: number | null }
   | { name: "servers" }
   | { name: "server-create" }
   | { name: "server-edit"; server: Server };
@@ -28,6 +28,7 @@ const softwares = ref<Software[]>([]);
 const servers = ref<Server[]>([]);
 const selectedSoftware = ref<Software | null>(null);
 const versionFilterId = ref<number | null>(null);
+const versionCreateFromVersions = ref(false);
 const versions = ref<SoftwareVersion[]>([]);
 const versionsLoading = ref(false);
 const versionsError = ref("");
@@ -119,7 +120,7 @@ const menus: { label: string; items: MenuItem[] }[] = [
     label: "版本",
     items: [
       { label: "版本列表", action: () => { showVersions(); } },
-      { label: "新建版本", action: () => { showVersionCreate(); } },
+      { label: "新建版本", action: () => { showVersionCreate(null); } },
       { label: "查看最新版本", separatorBefore: true, action: () => { void showLatestVersion(); } },
     ],
   },
@@ -260,6 +261,7 @@ function promptSelectSoftware() {
 }
 
 function showVersions() {
+  selectedSoftware.value = null;
   versionFilterId.value = null;
   view.value = { name: "versions" };
   void loadAllVersions();
@@ -267,26 +269,11 @@ function showVersions() {
 
 function onVersionFilterChange(softwareId: number | null) {
   versionFilterId.value = softwareId;
-  if (softwareId !== null) {
-    const match = softwares.value.find((software) => software.id === softwareId);
-    if (match) {
-      selectedSoftware.value = match;
-    }
-  }
 }
 
-function showVersionCreate(softwareId?: number | null) {
-  if (softwareId != null) {
-    const match = softwares.value.find((software) => software.id === softwareId);
-    if (match) {
-      selectedSoftware.value = match;
-    }
-  }
-  if (!selectedSoftware.value) {
-    promptSelectSoftware();
-    return;
-  }
-  view.value = { name: "version-create" };
+function showVersionCreate(softwareId: number | null) {
+  versionCreateFromVersions.value = view.value.name === "versions";
+  view.value = { name: "version-create", softwareId };
 }
 
 async function showLatestVersion() {
@@ -309,11 +296,16 @@ async function refreshVersions() {
 }
 
 function onVersionCancel() {
-  view.value = selectedSoftware.value ? { name: "versions" } : { name: "library" };
+  const fromVersions = versionCreateFromVersions.value;
+  versionCreateFromVersions.value = false;
+  view.value =
+    fromVersions || selectedSoftware.value ? { name: "versions" } : { name: "library" };
 }
 
-async function onVersionSaved() {
+async function onVersionSaved(softwareId: number) {
   notice.value = "版本已创建。";
+  versionCreateFromVersions.value = false;
+  versionFilterId.value = softwareId;
   view.value = { name: "versions" };
   await Promise.all([loadAllVersions(), loadData()]);
 }
@@ -462,9 +454,10 @@ onBeforeUnmount(() => {
           @saved="onSaved"
         />
         <VersionForm
-          v-else-if="view.name === 'version-create' && selectedSoftware"
-          :key="`version-create-${selectedSoftware.id}`"
-          :software="selectedSoftware"
+          v-else-if="view.name === 'version-create'"
+          key="version-create"
+          :softwares="softwares"
+          :initial-software-id="view.softwareId"
           @cancel="onVersionCancel"
           @saved="onVersionSaved"
         />
@@ -491,6 +484,7 @@ onBeforeUnmount(() => {
           key="versions"
           :softwares="softwares"
           :software-filter-id="versionFilterId"
+          :context-software-id="selectedSoftware?.id ?? null"
           :versions="versions"
           :loading="versionsLoading"
           :error="versionsError"

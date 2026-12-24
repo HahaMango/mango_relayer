@@ -7,14 +7,30 @@ const MAX_ARTIFACT_SIZE = 1024 * 1024 * 1024;
 const MAX_NOTES_LENGTH = 1024;
 
 const props = defineProps<{
-  software: Software;
+  softwares: Software[];
+  initialSoftwareId: number | null;
 }>();
 
 const emit = defineEmits<{
   cancel: [];
-  saved: [];
+  saved: [softwareId: number];
 }>();
 
+const softwareId = ref<number | null>(
+  props.initialSoftwareId !== null &&
+    props.softwares.some((software) => software.id === props.initialSoftwareId)
+    ? props.initialSoftwareId
+    : null,
+);
+const selectedSoftware = computed(
+  () => props.softwares.find((software) => software.id === softwareId.value) ?? null,
+);
+const selectedSoftwareValue = computed({
+  get: () => (softwareId.value === null ? "" : String(softwareId.value)),
+  set: (value: string) => {
+    softwareId.value = value === "" ? null : Number(value);
+  },
+});
 const version = ref("");
 const notes = ref("");
 const selectedFile = ref<File | null>(null);
@@ -63,6 +79,10 @@ async function save() {
   const trimmedVersion = version.value.trim();
   const trimmedNotes = notes.value.trim();
 
+  if (!selectedSoftware.value) {
+    error.value = "请选择所属软件";
+    return;
+  }
   if (!trimmedVersion) {
     error.value = "请填写版本号";
     return;
@@ -87,12 +107,13 @@ async function save() {
 
   saving.value = true;
   try {
-    await api.createVersion(props.software.id, {
+    const software = selectedSoftware.value;
+    await api.createVersion(software.id, {
       version: trimmedVersion,
       notes: trimmedNotes || undefined,
       file,
     });
-    emit("saved");
+    emit("saved", software.id);
   } catch (cause) {
     if (cause instanceof ApiError && cause.status === 401) {
       return;
@@ -107,7 +128,7 @@ async function save() {
 <template>
   <section class="page">
     <div class="toolbar">
-      <div class="crumb">工作区 / {{ software.name }} / 新建版本</div>
+      <div class="crumb">工作区 / 新建版本</div>
     </div>
 
     <div class="wizard-head">
@@ -118,7 +139,6 @@ async function save() {
       </button>
       <div>
         <h1>新建版本</h1>
-        <p>为 {{ software.name }} 添加版本与单个构建产物。</p>
       </div>
     </div>
 
@@ -126,15 +146,22 @@ async function save() {
       <h2 class="form-title">版本信息</h2>
 
       <div class="field">
-        <span class="label">所属软件</span>
-        <div class="software-mark">
-          <b>{{ software.name }}</b>
-          <small>{{ software.software_key }}</small>
-        </div>
+        <span class="label">所属软件 <i class="req">*</i></span>
+        <select
+          v-model="selectedSoftwareValue"
+          class="input software-select"
+          :disabled="saving || softwares.length === 0"
+        >
+          <option value="">请选择软件</option>
+          <option v-for="software in softwares" :key="software.id" :value="String(software.id)">
+            {{ software.name }}（{{ software.software_key }}）
+          </option>
+        </select>
+        <p v-if="softwares.length === 0" class="hint">暂无软件，请先新建软件。</p>
       </div>
 
-      <label class="field">
-        <span>版本号 <i class="req">*</i></span>
+      <div class="field">
+        <span class="label">版本号 <i class="req">*</i></span>
         <input
           v-model="version"
           class="input version-input"
@@ -142,10 +169,10 @@ async function save() {
           :disabled="saving"
         />
         <p class="hint">格式 x.x.x，每段取值 0–999，不允许前导零（0 除外），不得带 v 前缀。</p>
-      </label>
+      </div>
 
-      <label class="field">
-        <span>版本说明</span>
+      <div class="field">
+        <span class="label">版本说明</span>
         <textarea
           v-model="notes"
           class="input textarea"
@@ -153,7 +180,7 @@ async function save() {
           :disabled="saving"
         ></textarea>
         <p class="hint">可选，最长 {{ MAX_NOTES_LENGTH }} 字符。</p>
-      </label>
+      </div>
 
       <div class="field">
         <span class="label">编译产物 <i class="req">*</i></span>
@@ -167,7 +194,7 @@ async function save() {
           <span class="file-picker-text">{{ fileLabel }}</span>
           <span class="browse">{{ selectedFile ? "重新选择" : "浏览文件" }}</span>
         </label>
-        <p class="hint">仅支持单个产物，最大 1 GiB；上传时流式计算 SHA-256，保存后不可替换。</p>
+        <p class="hint">仅支持单个产物，最大 1 GiB。</p>
       </div>
 
       <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -175,7 +202,7 @@ async function save() {
 
     <div class="form-footer version-form">
       <span class="autosave">版本创建后不可编辑；如需修正请删除后重建</span>
-      <button class="btn primary submit-btn" type="button" :disabled="saving" @click="save">
+      <button class="btn primary submit-btn" type="button" :disabled="saving || softwares.length === 0" @click="save">
         {{ saving ? "上传中…" : "创建版本" }}
       </button>
     </div>

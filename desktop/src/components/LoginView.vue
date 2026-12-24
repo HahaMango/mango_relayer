@@ -40,12 +40,12 @@ async function submit() {
     </div>
     <h1>欢迎登录Relayer</h1>
     <form class="login-form" @submit.prevent="submit">
-      <label class="field">
-        <span>账号</span>
+      <div class="field">
+        <span class="label">账号</span>
         <input v-model="username" class="input" autocomplete="username" placeholder="输入账号" :disabled="submitting" />
-      </label>
-      <label class="field">
-        <span>密码</span>
+      </div>
+      <div class="field">
+        <span class="label">密码</span>
         <input
           v-model="password"
           class="input"
@@ -54,7 +54,7 @@ async function submit() {
           placeholder="输入密码"
           :disabled="submitting"
         />
-      </label>
+      </div>
       <button class="btn primary login-submit" type="submit" :disabled="submitting">
         {{ submitting ? "登录中…" : "登录" }}
       </button>
