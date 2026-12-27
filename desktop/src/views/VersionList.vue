@@ -296,7 +296,7 @@ onBeforeUnmount(() => {
         工作区 / {{ contextSoftware ? `${contextSoftware.name} / ` : "" }}版本
       </div>
       <div class="actions">
-        <button class="btn" type="button" @click="emit('back')">← 软件库</button>
+        <button class="btn" type="button" @click="emit('back')">← 返回</button>
         <button class="btn" type="button" :disabled="loading" @click="emit('refresh')">刷新</button>
         <button class="btn primary" type="button" @click="createForCurrentFilter">＋ 新建版本</button>
       </div>

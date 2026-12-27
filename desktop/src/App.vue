@@ -30,11 +30,11 @@ type View =
 const booting = ref(true);
 const authenticated = ref(false);
 const view = ref<View>({ name: "library" });
+const history: View[] = [];
 const softwares = ref<Software[]>([]);
 const servers = ref<Server[]>([]);
 const selectedSoftware = ref<Software | null>(null);
 const versionFilterId = ref<number | null>(null);
-const versionCreateFromVersions = ref(false);
 const versions = ref<SoftwareVersion[]>([]);
 const versionsLoading = ref(false);
 const versionsError = ref("");
@@ -118,26 +118,26 @@ const menus: { label: string; items: MenuItem[] }[] = [
   {
     label: "软件",
     items: [
-      { label: "软件列表", action: () => { view.value = { name: "library" }; } },
-      { label: "新建软件", action: () => { view.value = { name: "create" }; } },
+      { label: "软件列表", action: () => { resetTo({ name: "library" }); } },
+      { label: "新建软件", action: () => { resetTo({ name: "create" }); } },
     ],
   },
   {
     label: "版本",
     items: [
-      { label: "版本列表", action: () => { showVersions(); } },
-      { label: "新建版本", action: () => { showVersionCreate(null); } },
+      { label: "版本列表", action: () => { selectedSoftware.value = null; versionFilterId.value = null; resetTo({ name: "versions" }); void loadAllVersions(); } },
+      { label: "新建版本", action: () => { resetTo({ name: "version-create", softwareId: null }); } },
     ],
   },
   {
     label: "发布",
-    items: [{ label: "发布记录", action: () => { showReleases(null, null); } }],
+    items: [{ label: "发布记录", action: () => { resetTo({ name: "releases", softwareId: null, versionId: null }); } }],
   },
   {
     label: "服务器",
     items: [
-      { label: "服务器列表", hint: () => `${servers.value.length} 台`, action: () => { view.value = { name: "servers" }; } },
-      { label: "添加服务器", action: () => { view.value = { name: "server-create" }; } },
+      { label: "服务器列表", hint: () => `${servers.value.length} 台`, action: () => { resetTo({ name: "servers" }); } },
+      { label: "添加服务器", action: () => { resetTo({ name: "server-create" }); } },
     ],
   },
 ];
@@ -155,6 +155,19 @@ function closeMenus() {
   openMenu.value = null;
 }
 
+function onMouseBackDown(event: MouseEvent) {
+  if (event.button !== 3) return;
+  event.preventDefault();
+}
+
+function onMouseBackUp(event: MouseEvent) {
+  if (event.button !== 3) return;
+  event.preventDefault();
+  if (booting.value || !authenticated.value) return;
+  if (document.querySelector(".modal-mask")) return;
+  back();
+}
+
 function onDocumentClick(event: MouseEvent) {
   if (!(event.target as HTMLElement | null)?.closest(".menubar")) {
     closeMenus();
@@ -163,6 +176,7 @@ function onDocumentClick(event: MouseEvent) {
 
 setUnauthorizedHandler(() => {
   authenticated.value = false;
+  history.length = 0;
   view.value = { name: "library" };
   softwares.value = [];
   servers.value = [];
@@ -210,6 +224,7 @@ async function onAuthenticated() {
 async function logout() {
   await api.logout();
   authenticated.value = false;
+  history.length = 0;
   softwares.value = [];
   servers.value = [];
   selectedSoftware.value = null;
@@ -221,16 +236,26 @@ async function logout() {
   notice.value = "已退出登录。";
 }
 
+function navigate(next: View) {
+  history.push(view.value);
+  view.value = next;
+}
+
+function resetTo(next: View) {
+  history.length = 0;
+  view.value = next;
+}
+
+function back(fallback: View = { name: "library" }) {
+  view.value = history.pop() ?? fallback;
+}
+
 function openCreate() {
-  view.value = { name: "create" };
+  navigate({ name: "create" });
 }
 
 function openEdit(software: Software) {
-  view.value = { name: "edit", software };
-}
-
-function backToLibrary() {
-  view.value = { name: "library" };
+  navigate({ name: "edit", software });
 }
 
 async function loadAllVersions() {
@@ -255,14 +280,7 @@ async function loadAllVersions() {
 function openVersions(software: Software) {
   selectedSoftware.value = software;
   versionFilterId.value = software.id;
-  view.value = { name: "versions" };
-  void loadAllVersions();
-}
-
-function showVersions() {
-  selectedSoftware.value = null;
-  versionFilterId.value = null;
-  view.value = { name: "versions" };
+  navigate({ name: "versions" });
   void loadAllVersions();
 }
 
@@ -271,8 +289,7 @@ function onVersionFilterChange(softwareId: number | null) {
 }
 
 function showVersionCreate(softwareId: number | null) {
-  versionCreateFromVersions.value = view.value.name === "versions";
-  view.value = { name: "version-create", softwareId };
+  navigate({ name: "version-create", softwareId });
 }
 
 async function refreshVersions() {
@@ -280,17 +297,13 @@ async function refreshVersions() {
 }
 
 function onVersionCancel() {
-  const fromVersions = versionCreateFromVersions.value;
-  versionCreateFromVersions.value = false;
-  view.value =
-    fromVersions || selectedSoftware.value ? { name: "versions" } : { name: "library" };
+  back(selectedSoftware.value ? { name: "versions" } : { name: "library" });
 }
 
 async function onVersionSaved(softwareId: number) {
   notice.value = "版本已创建。";
-  versionCreateFromVersions.value = false;
   versionFilterId.value = softwareId;
-  view.value = { name: "versions" };
+  resetTo({ name: "versions" });
   await Promise.all([loadAllVersions(), loadData()]);
 }
 
@@ -300,7 +313,7 @@ function openReleaseCreate(version: SoftwareVersion) {
     notice.value = "未找到版本所属的软件，请刷新后重试。";
     return;
   }
-  view.value = { name: "release-create", software, version };
+  navigate({ name: "release-create", software, version });
 }
 
 function onReleaseSubmitted(batchId: string) {
@@ -308,16 +321,12 @@ function onReleaseSubmitted(batchId: string) {
   view.value = { name: "release-detail", batchId };
 }
 
-function showReleases(softwareId: number | null, versionId: number | null) {
-  view.value = { name: "releases", softwareId, versionId };
-}
-
 function openReleaseDetail(batchId: string) {
-  view.value = { name: "release-detail", batchId };
+  navigate({ name: "release-detail", batchId });
 }
 
 function openReleasesForVersion(version: SoftwareVersion) {
-  showReleases(version.software_id, version.id);
+  navigate({ name: "releases", softwareId: version.software_id, versionId: version.id });
 }
 
 async function onVersionDeleted() {
@@ -335,25 +344,21 @@ watch(
 );
 
 async function onSaved() {
-  view.value = { name: "library" };
   notice.value = "软件已保存。";
-}
-
-function openServers() {
-  view.value = { name: "servers" };
+  resetTo({ name: "library" });
 }
 
 function openServerCreate() {
-  view.value = { name: "server-create" };
+  navigate({ name: "server-create" });
 }
 
 function openServerEdit(server: Server) {
-  view.value = { name: "server-edit", server };
+  navigate({ name: "server-edit", server });
 }
 
 async function onServerSaved() {
-  view.value = { name: "servers" };
   notice.value = "服务器已保存。";
+  resetTo({ name: "servers" });
 }
 
 async function onServerDeleted() {
@@ -363,6 +368,8 @@ async function onServerDeleted() {
 
 onMounted(async () => {
   document.addEventListener("click", onDocumentClick);
+  window.addEventListener("mousedown", onMouseBackDown);
+  window.addEventListener("mouseup", onMouseBackUp);
   if (inTauri) {
     await syncMaximized();
     unlistenResized = await getCurrentWindow().onResized(() => {
@@ -384,6 +391,8 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   document.removeEventListener("click", onDocumentClick);
+  window.removeEventListener("mousedown", onMouseBackDown);
+  window.removeEventListener("mouseup", onMouseBackUp);
   window.clearTimeout(noticeTimer);
   unlistenResized?.();
 });
@@ -460,7 +469,7 @@ onBeforeUnmount(() => {
           :key="view.name === 'edit' ? `edit-${view.software.id}` : 'create'"
           :software="view.name === 'edit' ? view.software : undefined"
           :servers="servers"
-          @cancel="backToLibrary"
+          @cancel="back()"
           @saved="onSaved"
         />
         <VersionForm
@@ -475,7 +484,7 @@ onBeforeUnmount(() => {
           v-else-if="view.name === 'server-create' || view.name === 'server-edit'"
           :key="view.name === 'server-edit' ? `server-edit-${view.server.id}` : 'server-create'"
           :server="view.name === 'server-edit' ? view.server : undefined"
-          @cancel="openServers"
+          @cancel="back()"
           @saved="onServerSaved"
         />
         <ServerLibrary
@@ -498,7 +507,7 @@ onBeforeUnmount(() => {
           :versions="versions"
           :loading="versionsLoading"
           :error="versionsError"
-          @back="backToLibrary"
+          @back="back()"
           @refresh="refreshVersions"
           @create="showVersionCreate"
           @deleted="onVersionDeleted"
@@ -513,14 +522,14 @@ onBeforeUnmount(() => {
           :software="view.software"
           :version="view.version"
           :servers="servers"
-          @cancel="showVersions"
+          @cancel="back()"
           @submitted="onReleaseSubmitted"
         />
         <ReleaseDetail
           v-else-if="view.name === 'release-detail'"
           :key="`release-${view.batchId}`"
           :batch-id="view.batchId"
-          @back="showReleases(null, null)"
+          @back="back()"
         />
         <ReleaseList
           v-else-if="view.name === 'releases'"
@@ -528,7 +537,7 @@ onBeforeUnmount(() => {
           :softwares="softwares"
           :initial-software-id="view.softwareId"
           :initial-version-id="view.versionId"
-          @back="backToLibrary"
+          @back="back()"
           @open="openReleaseDetail"
         />
         <SoftwareLibrary
