@@ -72,3 +72,20 @@ npm run tauri dev
 运行 `npm run build` 可构建前端；运行 `npm run tauri build` 可打包桌面应用。
 使用 Tauri 前需安装对应平台的构建依赖，详见
 [Tauri 环境准备指南](https://v2.tauri.app/start/prerequisites/)。
+
+## 正式包打包
+
+后端（产物为 `server/target/release/mango-relayer`，Windows 为 `mango-relayer.exe`，数据库迁移已编译进二进制，运行时按当前目录读取 `.env`）：
+
+```sh
+cd server
+cargo build --release
+```
+
+桌面端（先在 `.env` 中将 `VITE_CLOUD_API_BASE_URL` 配置为生产 HTTPS 地址，打包时会自动执行 `npm run build`，安装包输出到 `desktop/src-tauri/target/release/bundle/`）：
+
+```sh
+cd desktop
+npm install
+npm run tauri build
+```
