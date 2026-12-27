@@ -2,6 +2,17 @@
 
 基于 Axum + PostgreSQL 的云端 API 服务，以及基于 Tauri 2 + Vue 的桌面客户端。
 
+## 功能简介
+
+Mango Relayer 是一个面向多台服务器的软件集中发布工具：
+
+- **服务器管理**：登记目标服务器及其 SSH 凭据（密码或私钥 + 口令），凭据以 AES-256-GCM 加密存储，接口不返回凭据明文。
+- **软件管理**：登记软件及其关联服务器，分为 `auto`（创建版本后自动发布到全部关联服务器）和 `manual`（手动选择服务器发布）两种模式。
+- **版本管理**：为软件创建 `x.x.x` 版本，上传单个构建产物（压缩包或二进制）和后置执行脚本（至少一项）；服务端流式存储并计算 SHA-256，对压缩包做安全试解压校验，版本创建后不可修改。
+- **发布部署**：云端将归档解压一次，经 SFTP 上传到目标服务器 `deploy_path` 下的临时目录，校验 SHA-256 后合并覆盖安装（不删除已有文件），再在 `deploy_path` 下执行后置脚本；支持仅脚本版本。
+- **发布记录**：以批次记录每次发布，明细到每台服务器的步骤、上传进度、错误信息与日志末尾；失败的目标可手动重新发布。
+- **安全校验**：单账号 JWT 登录，首次发布自动记录服务器主机指纹（TOFU），指纹变化时中止发布。
+
 ## 运行后端
 
 ```sh
@@ -26,30 +37,9 @@ cargo run
 - `MANGO_RELAYER_ARTIFACT_DIR`：软件版本构建产物的本地存储目录，必需；启动时自动创建并校验可写，缺失或不可用时服务拒绝启动
 - `MANGO_RELAYER_CORS_ORIGINS`：允许的客户端来源，逗号分隔
 
-## API
+## 版本与发布约束
 
-- `GET /health`：健康检查
-- `POST /api/v1/auth/login`：单账号登录，签发有效期 7200 秒的 Bearer JWT
-- `GET /api/v1/servers`：服务器列表，不返回任何凭据值，仅含 `has_credential` 与 `credential_updated_at`
-- `POST /api/v1/servers`：新建服务器，必须提供与 `auth_type` 匹配的凭据（`password`，或 `private_key` + 可选 `passphrase`），成功返回 `201`
-- `GET /api/v1/servers/{id}`：服务器详情
-- `POST /api/v1/servers/{id}`：全量更新服务器元数据；省略凭据字段则保留原凭据，提供则整体替换，切换 `auth_type` 必须同时提供新凭据
-- `DELETE /api/v1/servers/{id}`：删除服务器及其凭据；仍被软件引用时返回 `409`
-- `GET /api/v1/software`：受鉴权保护的软件列表
-- `POST /api/v1/software`：新建软件
-- `GET /api/v1/software/{id}`：软件详情，`version_count` 和 `latest_version` 来自真实版本记录
-- `POST /api/v1/software/{id}`：全量更新软件，请求体与创建一致（`software_key`、`name`、`deploy_mode`、`server_ids` 必填）
-- `GET /api/v1/software/{software_id}/versions`：软件版本列表，按版本号数值降序返回，不返回内部存储 key
-- `POST /api/v1/software/{software_id}/versions`：创建版本，使用 multipart 字段 `version`（必填）、`notes`（可选）、`file`（可选，单个构建产物）和 `post_script`（可选，后执行脚本），`file` 与 `post_script` 至少填写一项（可同时填写），成功返回 `201`；版本号格式为 `x.x.x`（每段 `0..999`，不允许前导零），说明最长 1024 字符
-- `GET /api/v1/software/{software_id}/versions/{version_id}`：版本详情及产物元数据（无产物时相关字段为 `null`）
-- `DELETE /api/v1/software/{software_id}/versions/{version_id}`：删除版本并清理其构建产物（如有），成功返回 `204`
-- `GET /api/v1/software/{software_id}/versions/{version_id}/artifact`：流式下载版本构建产物，响应带原始文件名和内容长度；无产物的版本返回未找到
-- `POST /api/v1/software/{software_id}/versions/{version_id}/releases`：手动发布，请求体 `{ "server_ids": [1, 2] }`，须为软件关联服务器的非空子集，成功返回 `201` 与本次批次详情
-- `GET /api/v1/releases`：发布批次列表，按创建时间倒序，支持 `software_id`、`version_id`、`status` 查询参数
-- `GET /api/v1/releases/{batch_id}`：发布批次详情，包含每台目标服务器的步骤、上传进度、错误信息与日志末尾
-- `POST /api/v1/servers/{id}/host-key/reset`：清除服务器已记录的主机指纹，下次发布时重新信任
-
-版本创建后不可编辑或替换产物，需要修正时只能删除后重新创建；存在发布记录的版本不可删除。单个构建产物上限为 1 GiB，超限返回 `413`；服务端采用流式写入存储并计算 SHA-256，不将整个文件读入内存。部署反向代理或网关时需同步放宽请求体大小和超时限制。只填写后执行脚本的版本没有产物，发布时跳过解压、上传、校验与安装，直接在目标机 `deploy_path` 下执行脚本（该目录不存在时会先创建）。
+版本创建后不可编辑或替换产物，需要修正时只能删除后重新创建；存在发布记录的版本不可删除。单个构建产物上限为 1 GiB，服务端采用流式写入存储并计算 SHA-256，不将整个文件读入内存。部署反向代理或网关时需同步放宽请求体大小和超时限制。只填写后执行脚本的版本没有产物，发布时跳过解压、上传、校验与安装，直接在目标机 `deploy_path` 下执行脚本（该目录不存在时会先创建）。
 
 ### 归档支持格式
 
@@ -63,9 +53,7 @@ cargo run
 - 归档在云端解压一次，经 SFTP 上传到目标机 `deploy_path` 下的临时目录，校验 SHA-256 后合并覆盖安装，不删除已有文件，不在目标机解压；归档内相对路径直接映射到 `deploy_path`。
 - 二进制产物安装为 `deploy_path/<原始文件名>` 并设置 `0755` 权限；安装后在 `deploy_path` 下执行后置脚本，失败或超时（300 秒）视为该目标失败，不回滚。仅脚本版本没有安装步骤，确保 `deploy_path` 存在后直接执行脚本。
 - 失败的目标需由用户重新手动发布到该服务器；服务重启时未结束的发布记录会被标记为失败。
-- 服务器需要有可用凭据。首次发布时自动记录主机指纹（TOFU），指纹变化时中止发布，可通过主机指纹重置接口清除后重新信任。远端需提供 `sha256sum` 与 `find` 命令。
-
-除健康检查与登录外，请求需携带 `Authorization: Bearer <token>`。
+- 服务器需要有可用凭据。首次发布时自动记录主机指纹（TOFU），指纹变化时中止发布，可重置主机指纹后重新信任。远端需提供 `sha256sum` 与 `find` 命令。
 
 ## 桌面端
 
