@@ -1,0 +1,17 @@
+[Unit]
+Description=Mango Relayer Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=mango-relayer
+Group=mango-relayer
+WorkingDirectory=/opt/mango-relayer
+ExecStart=/opt/mango-relayer/mango-relayer
+Restart=on-failure
+RestartSec=3
+Environment=RUST_LOG=info
+
+[Install]
+WantedBy=multi-user.target

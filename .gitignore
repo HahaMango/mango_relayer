@@ -33,3 +33,6 @@ Thumbs.db
 !.vscode/launch.json
 !.vscode/tasks.json
 !.vscode/extensions.json
+
+# 忽略二进制包
+mango-relayer
