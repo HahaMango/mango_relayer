@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { api, ApiError } from "../api/client";
-import type { Software, SoftwareVersion } from "../api/types";
+import type { ReleaseBatchStatus, Software, SoftwareVersion } from "../api/types";
 import ConfirmDialog from "./ConfirmDialog.vue";
+import FilterSelect from "./FilterSelect.vue";
 
 const props = defineProps<{
   softwares: Software[];
@@ -21,6 +22,7 @@ const emit = defineEmits<{
   filterChange: [softwareId: number | null];
   release: [version: SoftwareVersion];
   releases: [version: SoftwareVersion];
+  openRelease: [batchId: string];
 }>();
 
 const deletingId = ref<number | null>(null);
@@ -28,11 +30,15 @@ const deletingTarget = ref<SoftwareVersion | null>(null);
 const downloadingId = ref<number | null>(null);
 const actionError = ref("");
 const scriptViewing = ref<SoftwareVersion | null>(null);
+const openActions = ref<SoftwareVersion | null>(null);
+const actionsMenuStyle = ref<Record<string, string>>({});
+const ACTIONS_MENU_HEIGHT = 176;
 
 const deleteMessage = computed(() => {
   const version = deletingTarget.value;
   if (!version) return "";
-  return `确认删除「${softwareName(version.software_id)}」的版本「${version.version}」？其构建产物将一并删除，且不可恢复。`;
+  const artifactNote = version.artifact_name ? "其构建产物将一并删除，且不可恢复。" : "删除后不可恢复。";
+  return `确认删除「${softwareName(version.software_id)}」的版本「${version.version}」？${artifactNote}`;
 });
 
 const ARTIFACT_TYPE_LABELS: Record<string, string> = {
@@ -41,8 +47,20 @@ const ARTIFACT_TYPE_LABELS: Record<string, string> = {
   other: "其他",
 };
 
+const RELEASE_STATUS_LABELS: Record<ReleaseBatchStatus, string> = {
+  running: "进行中",
+  success: "成功",
+  failed: "失败",
+  partial: "部分成功",
+};
+
+function releaseStatusLabel(status: string | null): string {
+  return RELEASE_STATUS_LABELS[status as ReleaseBatchStatus] ?? status ?? "";
+}
+
 function artifactTypeLabel(version: SoftwareVersion): string {
-  const label = ARTIFACT_TYPE_LABELS[version.artifact_type] ?? "其他";
+  const label =
+    (version.artifact_type ? ARTIFACT_TYPE_LABELS[version.artifact_type] : undefined) ?? "其他";
   const ext = version.artifact_ext ? `.${version.artifact_ext}` : "无扩展名";
   return `${label} · ${ext}`;
 }
@@ -56,11 +74,17 @@ const contextSoftware = computed(
 );
 
 const selectedFilter = computed({
-  get: () => (props.softwareFilterId === null ? "" : String(props.softwareFilterId)),
-  set: (value: string) => {
-    emit("filterChange", value === "" ? null : Number(value));
-  },
+  get: () => props.softwareFilterId,
+  set: (value: number | null) => emit("filterChange", value),
 });
+
+const softwareOptions = computed<{ label: string; value: number | null }[]>(() => [
+  { label: "全部软件", value: null },
+  ...props.softwares.map((software) => ({
+    label: `${software.name}（${software.software_key}）`,
+    value: software.id,
+  })),
+]);
 
 const filteredVersions = computed(() => {
   const matched =
@@ -185,6 +209,84 @@ async function confirmRemove() {
     deletingId.value = null;
   }
 }
+
+function closeActions() {
+  openActions.value = null;
+}
+
+function toggleActions(version: SoftwareVersion, event: MouseEvent) {
+  if (openActions.value?.id === version.id) {
+    closeActions();
+    return;
+  }
+  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+  const menuWidth = 112;
+  const left = Math.max(8, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 8));
+  const below = rect.bottom + 4;
+  const openUp = below + ACTIONS_MENU_HEIGHT > window.innerHeight;
+  actionsMenuStyle.value = {
+    left: `${left}px`,
+    top: openUp ? `${Math.max(8, rect.top - ACTIONS_MENU_HEIGHT - 4)}px` : `${below}px`,
+  };
+  openActions.value = version;
+}
+
+function startReleaseFromMenu() {
+  const version = openActions.value;
+  if (!version) return;
+  closeActions();
+  emit("release", version);
+}
+
+function openReleasesFromMenu() {
+  const version = openActions.value;
+  if (!version) return;
+  closeActions();
+  emit("releases", version);
+}
+
+function downloadFromMenu() {
+  const version = openActions.value;
+  if (!version) return;
+  closeActions();
+  void download(version);
+}
+
+function viewScriptFromMenu() {
+  const version = openActions.value;
+  if (!version) return;
+  closeActions();
+  scriptViewing.value = version;
+}
+
+function removeFromMenu() {
+  const version = openActions.value;
+  if (!version) return;
+  closeActions();
+  remove(version);
+}
+
+function onDocumentClick() {
+  closeActions();
+}
+
+function onDocumentKeydown(event: KeyboardEvent) {
+  if (event.key === "Escape") closeActions();
+}
+
+onMounted(() => {
+  document.addEventListener("click", onDocumentClick);
+  document.addEventListener("keydown", onDocumentKeydown);
+  window.addEventListener("scroll", closeActions, true);
+  window.addEventListener("resize", closeActions);
+});
+
+onBeforeUnmount(() => {
+  document.removeEventListener("click", onDocumentClick);
+  document.removeEventListener("keydown", onDocumentKeydown);
+  window.removeEventListener("scroll", closeActions, true);
+  window.removeEventListener("resize", closeActions);
+});
 </script>
 
 <template>
@@ -214,12 +316,7 @@ async function confirmRemove() {
     <div class="version-filterbar">
       <div class="version-filter">
         <span>软件筛选</span>
-        <select v-model="selectedFilter" class="software-filter">
-          <option value="">全部软件</option>
-          <option v-for="software in softwares" :key="software.id" :value="String(software.id)">
-            {{ software.name }}（{{ software.software_key }}）
-          </option>
-        </select>
+        <FilterSelect v-model="selectedFilter" :options="softwareOptions" placeholder="全部软件" />
       </div>
       <span class="filter-summary">显示 {{ filteredVersions.length }} / {{ versions.length }} 个版本</span>
     </div>
@@ -229,7 +326,7 @@ async function confirmRemove() {
     <div v-if="loading" class="empty-state">正在加载版本…</div>
     <div v-else-if="versions.length === 0" class="empty-state">
       <b>暂无版本</b>
-      <p>从新建版本开始，上传第一个构建产物。</p>
+      <p>从新建版本开始，上传产物或填写后执行脚本。</p>
       <button class="btn primary" type="button" @click="createForCurrentFilter">＋ 新建版本</button>
     </div>
     <div v-else-if="filteredVersions.length === 0" class="empty-state">
@@ -237,58 +334,132 @@ async function confirmRemove() {
       <p>切换筛选查看其他软件，或为该软件创建第一个版本。</p>
       <button class="btn primary" type="button" @click="createForCurrentFilter">＋ 新建版本</button>
     </div>
-    <div v-else class="version-list">
-      <article v-for="version in filteredVersions" :key="version.id" class="version-row">
-        <div class="version-name">
-          <div class="version-title">
-            <b>{{ version.version }}</b>
-            <span v-if="isLatest(version)" class="badge ok">最新</span>
-          </div>
-          <small class="version-software">{{ softwareName(version.software_id) }}</small>
-        </div>
-        <div class="version-notes">{{ version.notes || "暂无说明" }}</div>
-        <div class="version-artifact">
-          <div class="artifact-title">
-            <b :title="version.artifact_name">{{ version.artifact_name }}</b>
-            <span class="badge artifact-type">{{ artifactTypeLabel(version) }}</span>
-          </div>
-          <small :title="version.artifact_sha256">
-            {{ formatSize(version.artifact_size) }} · {{ version.artifact_storage }} · SHA-256
-            {{ shortHash(version.artifact_sha256) }}
-          </small>
-        </div>
-        <div class="version-time">{{ formatTime(version.created_at) }}</div>
-        <div class="version-actions">
-          <button class="btn primary" type="button" @click="emit('release', version)">发布</button>
-          <button class="btn" type="button" @click="emit('releases', version)">发布记录</button>
-          <button
-            class="btn"
-            type="button"
-            :disabled="downloadingId === version.id"
-            @click="download(version)"
-          >
-            {{ downloadingId === version.id ? "下载中…" : "下载" }}
-          </button>
-          <button
-            class="btn"
-            type="button"
-            :disabled="!version.post_script"
-            :title="version.post_script ? '查看后执行脚本' : '未填写后执行脚本'"
-            @click="scriptViewing = version"
-          >
-            查看脚本
-          </button>
-          <button
-            class="btn danger"
-            type="button"
-            :disabled="deletingId === version.id"
-            @click="remove(version)"
-          >
-            {{ deletingId === version.id ? "删除中…" : "删除" }}
-          </button>
-        </div>
-      </article>
+    <div v-else class="version-table-wrap">
+      <table class="version-table">
+        <thead>
+          <tr>
+            <th class="col-version">版本</th>
+            <th>说明</th>
+            <th class="col-artifact">产物</th>
+            <th class="col-release">最近发布</th>
+            <th class="col-created">创建时间</th>
+            <th class="col-actions">操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="version in filteredVersions" :key="version.id">
+            <td>
+              <div class="version-name">
+                <div class="version-title">
+                  <b>{{ version.version }}</b>
+                  <span v-if="isLatest(version)" class="badge ok">最新</span>
+                </div>
+                <small class="version-software">{{ softwareName(version.software_id) }}</small>
+              </div>
+            </td>
+            <td class="version-notes">{{ version.notes || "暂无说明" }}</td>
+            <td>
+              <div class="version-artifact">
+                <template v-if="version.artifact_name">
+                  <div class="artifact-title">
+                    <b :title="version.artifact_name">{{ version.artifact_name }}</b>
+                    <span class="badge artifact-type">{{ artifactTypeLabel(version) }}</span>
+                    <span v-if="version.post_script" class="badge">含脚本</span>
+                  </div>
+                  <small :title="version.artifact_sha256 ?? ''">
+                    {{ formatSize(version.artifact_size ?? 0) }} ·
+                    {{ version.artifact_storage }} · SHA-256
+                    {{ shortHash(version.artifact_sha256 ?? "") }}
+                  </small>
+                </template>
+                <template v-else>
+                  <div class="artifact-title">
+                    <b>仅执行脚本</b>
+                    <span class="badge artifact-type">无产物</span>
+                  </div>
+                  <small>发布时跳过上传与安装，直接执行脚本</small>
+                </template>
+              </div>
+            </td>
+            <td>
+              <div class="version-release">
+                <button
+                  v-if="version.latest_release_batch_id"
+                  class="release-link"
+                  type="button"
+                  title="查看发布详情"
+                  @click="emit('openRelease', version.latest_release_batch_id)"
+                >
+                  <span class="badge" :class="`status-${version.latest_release_status ?? 'unknown'}`">
+                    {{ releaseStatusLabel(version.latest_release_status) }}
+                  </span>
+                  <small>{{ formatTime(version.latest_release_created_at ?? "") }}</small>
+                </button>
+                <span v-else class="release-empty">未发布</span>
+              </div>
+            </td>
+            <td class="version-time">{{ formatTime(version.created_at) }}</td>
+            <td>
+              <button
+                class="btn actions-more"
+                type="button"
+                aria-haspopup="menu"
+                :aria-expanded="openActions?.id === version.id"
+                @click.stop="toggleActions(version, $event)"
+              >
+                更多 ▾
+              </button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
     </div>
+
+    <Teleport to="body">
+      <div
+        v-if="openActions"
+        class="actions-menu"
+        role="menu"
+        :style="actionsMenuStyle"
+        @click.stop
+      >
+        <button class="actions-menu-item primary" type="button" role="menuitem" @click="startReleaseFromMenu">
+          发布
+        </button>
+        <button class="actions-menu-item" type="button" role="menuitem" @click="openReleasesFromMenu">
+          发布记录
+        </button>
+        <button
+          class="actions-menu-item"
+          type="button"
+          role="menuitem"
+          :disabled="downloadingId === openActions.id || !openActions.artifact_name"
+          :title="openActions.artifact_name ? '下载构建产物' : '该版本没有构建产物'"
+          @click="downloadFromMenu"
+        >
+          {{ downloadingId === openActions.id ? "下载中…" : "下载" }}
+        </button>
+        <button
+          class="actions-menu-item"
+          type="button"
+          role="menuitem"
+          :disabled="!openActions.post_script"
+          :title="openActions.post_script ? '查看后执行脚本' : '未填写后执行脚本'"
+          @click="viewScriptFromMenu"
+        >
+          查看脚本
+        </button>
+        <button
+          class="actions-menu-item danger"
+          type="button"
+          role="menuitem"
+          :disabled="deletingId === openActions.id"
+          @click="removeFromMenu"
+        >
+          {{ deletingId === openActions.id ? "删除中…" : "删除" }}
+        </button>
+      </div>
+    </Teleport>
 
     <div class="footnote">
       <span>已显示 {{ filteredVersions.length }} 个版本（共 {{ versions.length }} 个）</span>

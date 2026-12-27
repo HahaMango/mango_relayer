@@ -9,7 +9,7 @@ use axum::{
 use crate::{error::AppError, state::AppState};
 
 use super::{
-    dto::SoftwareVersionResponse,
+    dto::{LatestVersionScriptResponse, SoftwareVersionResponse},
     service::{self, ArtifactDownload},
 };
 
@@ -18,6 +18,13 @@ pub async fn list_versions(
     Path(software_id): Path<i32>,
 ) -> Result<Json<Vec<SoftwareVersionResponse>>, AppError> {
     Ok(Json(service::list(&state, software_id).await?))
+}
+
+pub async fn get_latest_script(
+    State(state): State<AppState>,
+    Path(software_id): Path<i32>,
+) -> Result<Json<LatestVersionScriptResponse>, AppError> {
+    Ok(Json(service::latest_script(&state, software_id).await?))
 }
 
 pub async fn create_version(

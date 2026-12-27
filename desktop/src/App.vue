@@ -127,7 +127,6 @@ const menus: { label: string; items: MenuItem[] }[] = [
     items: [
       { label: "版本列表", action: () => { showVersions(); } },
       { label: "新建版本", action: () => { showVersionCreate(null); } },
-      { label: "查看最新版本", separatorBefore: true, action: () => { void showLatestVersion(); } },
     ],
   },
   {
@@ -138,7 +137,6 @@ const menus: { label: string; items: MenuItem[] }[] = [
     label: "服务器",
     items: [
       { label: "服务器列表", hint: () => `${servers.value.length} 台`, action: () => { view.value = { name: "servers" }; } },
-      { label: "检查 SSH 连接", action: () => { notice.value = "SSH 检查暂未开放。"; } },
       { label: "添加服务器", action: () => { view.value = { name: "server-create" }; } },
     ],
   },
@@ -261,11 +259,6 @@ function openVersions(software: Software) {
   void loadAllVersions();
 }
 
-function promptSelectSoftware() {
-  view.value = { name: "library" };
-  notice.value = "请先在软件库选择软件。";
-}
-
 function showVersions() {
   selectedSoftware.value = null;
   versionFilterId.value = null;
@@ -280,21 +273,6 @@ function onVersionFilterChange(softwareId: number | null) {
 function showVersionCreate(softwareId: number | null) {
   versionCreateFromVersions.value = view.value.name === "versions";
   view.value = { name: "version-create", softwareId };
-}
-
-async function showLatestVersion() {
-  const software = selectedSoftware.value;
-  if (!software) {
-    promptSelectSoftware();
-    return;
-  }
-  versionFilterId.value = software.id;
-  view.value = { name: "versions" };
-  await Promise.all([loadAllVersions(), loadData()]);
-  if (!versionsError.value) {
-    const latest = selectedSoftware.value?.latest_version ?? null;
-    notice.value = latest ? `最新版本：${latest}` : "该软件暂无版本。";
-  }
 }
 
 async function refreshVersions() {
@@ -527,6 +505,7 @@ onBeforeUnmount(() => {
           @filter-change="onVersionFilterChange"
           @release="openReleaseCreate"
           @releases="openReleasesForVersion"
+          @open-release="openReleaseDetail"
         />
         <ReleaseForm
           v-else-if="view.name === 'release-create'"

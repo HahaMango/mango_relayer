@@ -30,13 +30,69 @@ pub async fn list_versions(
     conn: &mut PgConnection,
     software_id: i32,
 ) -> Result<Vec<SoftwareVersionRow>, sqlx::Error> {
-    let query = format!(
-        "SELECT {SELECT_VERSION_COLUMNS} FROM software_versions WHERE software_id = $1 ORDER BY sort_key DESC, id DESC"
-    );
-    sqlx::query_as::<_, SoftwareVersionRow>(&query)
-        .bind(software_id)
-        .fetch_all(conn)
-        .await
+    sqlx::query_as::<_, SoftwareVersionRow>(
+        r#"
+        SELECT
+            v.id,
+            v.software_id,
+            v.version,
+            v.sort_key,
+            v.notes,
+            v.artifact_storage,
+            v.artifact_key,
+            v.artifact_name,
+            v.artifact_size,
+            v.artifact_sha256,
+            v.artifact_ext,
+            v.artifact_type,
+            v.post_script,
+            v.created_at,
+            v.updated_at,
+            latest.batch_id AS latest_release_batch_id,
+            latest.status AS latest_release_status,
+            latest.created_at AS latest_release_created_at
+        FROM software_versions v
+        LEFT JOIN LATERAL (
+            SELECT
+                r.batch_id,
+                CASE
+                    WHEN COUNT(*) FILTER (WHERE r.status IN ('pending', 'running')) > 0 THEN 'running'
+                    WHEN COUNT(*) FILTER (WHERE r.status = 'success') = COUNT(*) THEN 'success'
+                    WHEN COUNT(*) FILTER (WHERE r.status = 'failed') = COUNT(*) THEN 'failed'
+                    ELSE 'partial'
+                END AS status,
+                MIN(r.created_at) AS created_at
+            FROM release_records r
+            WHERE r.version_id = v.id
+            GROUP BY r.batch_id
+            ORDER BY MIN(r.created_at) DESC, r.batch_id DESC
+            LIMIT 1
+        ) latest ON TRUE
+        WHERE v.software_id = $1
+        ORDER BY v.sort_key DESC, v.id DESC
+        "#,
+    )
+    .bind(software_id)
+    .fetch_all(conn)
+    .await
+}
+
+pub async fn find_latest_version_script(
+    conn: &mut PgConnection,
+    software_id: i32,
+) -> Result<Option<(String, Option<String>)>, sqlx::Error> {
+    sqlx::query_as::<_, (String, Option<String>)>(
+        r#"
+        SELECT version, post_script
+        FROM software_versions
+        WHERE software_id = $1
+        ORDER BY sort_key DESC, id DESC
+        LIMIT 1
+        "#,
+    )
+    .bind(software_id)
+    .fetch_optional(conn)
+    .await
 }
 
 pub async fn find_version(

@@ -40,6 +40,7 @@ pub struct ReleasePlan {
     pub files: Vec<PlannedFile>,
     pub total_bytes: u64,
     pub post_script: Option<String>,
+    pub has_artifact: bool,
 }
 
 impl ReleasePlan {
@@ -47,6 +48,7 @@ impl ReleasePlan {
         mut dirs: BTreeSet<String>,
         files: Vec<PlannedFile>,
         post_script: Option<String>,
+        has_artifact: bool,
     ) -> Self {
         for file in &files {
             add_ancestor_dirs(&mut dirs, &file.remote, false);
@@ -57,6 +59,7 @@ impl ReleasePlan {
             files,
             total_bytes,
             post_script,
+            has_artifact,
         }
     }
 }
@@ -146,7 +149,11 @@ async fn deploy(
         row.id
     );
 
-    let outcome = transfer(&connection, plan, &deploy_dir, &staging_dir, reporter).await;
+    let outcome = if plan.has_artifact {
+        transfer(&connection, plan, &deploy_dir, &staging_dir, reporter).await
+    } else {
+        run_script_only(&connection, plan, &deploy_dir, reporter).await
+    };
 
     let _ = connection
         .exec(&format!("rm -rf {}", quote(&staging_dir)))
@@ -297,10 +304,34 @@ async fn transfer(
         installed += chunk.iter().filter(|(_, is_file)| *is_file).count();
     }
 
+    run_post_script(connection, plan, deploy_dir, reporter).await?;
+
+    Ok(())
+}
+
+async fn run_script_only(
+    connection: &Connection,
+    plan: &ReleasePlan,
+    deploy_dir: &str,
+    reporter: &mut Reporter,
+) -> Result<(), String> {
+    reporter.step("preparing").await;
+    reporter.log(format!("版本仅包含后置脚本，确保部署目录 {deploy_dir} 存在"));
+    run_checked(connection, &format!("mkdir -p {}", quote(deploy_dir))).await?;
+    run_post_script(connection, plan, deploy_dir, reporter).await
+}
+
+async fn run_post_script(
+    connection: &Connection,
+    plan: &ReleasePlan,
+    deploy_dir: &str,
+    reporter: &mut Reporter,
+) -> Result<(), String> {
     if let Some(script) = plan.post_script.as_deref() {
         reporter.step("running_script").await;
         reporter.log("执行后置脚本");
-        let command = format!("cd {} && sh -c {}", quote(deploy_dir), quote(script));
+        let script = format!("set -e\n{script}");
+        let command = format!("cd {} && sh -c {}", quote(deploy_dir), quote(&script));
         let output = timeout(Duration::from_secs(SCRIPT_TIMEOUT_SECS), connection.exec(&command))
             .await
             .map_err(|_| format!("后置脚本执行超时（{SCRIPT_TIMEOUT_SECS} 秒）"))??;
@@ -431,7 +462,9 @@ impl Reporter {
     }
 
     async fn finish(&mut self, success: bool, error: Option<&str>) {
-        self.step = if success { "success" } else { "failed" };
+        if success {
+            self.step = "success";
+        }
         let snapshot = self.snapshot();
         if let Err(error) = repository::finish_row(&self.db, self.id, success, error, &snapshot).await {
             tracing::error!(%error, id = self.id, "failed to store release row result");

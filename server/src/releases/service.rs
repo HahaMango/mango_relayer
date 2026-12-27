@@ -215,53 +215,84 @@ async fn build_plan(
     version: &SoftwareVersionRow,
     work_dir: &Path,
 ) -> Result<ReleasePlan, String> {
-    let backend = state
-        .storage
-        .get(&version.artifact_storage)
-        .map_err(|_| "产物存储后端不可用".to_owned())?;
-    let stored = backend
-        .local_path(&version.artifact_key)
-        .ok_or_else(|| "产物存储后端不支持本地读取".to_owned())?;
-
     let mut dirs = BTreeSet::new();
     let mut files = Vec::new();
-    if version.artifact_type == "archive" {
-        let extractor = state
-            .archives
-            .get(version.artifact_ext.as_deref())
-            .map_err(|error| format!("归档解压失败: {error}"))?;
-        let dest = work_dir.to_path_buf();
-        let limits = ExtractLimits::default();
-        let tree = tokio::task::spawn_blocking(move || extractor.extract(&stored, &dest, &limits))
-            .await
-            .map_err(|error| format!("归档解压失败: {error}"))?
-            .map_err(|error| format!("归档解压失败: {error}"))?;
+    let has_artifact = if let Some(key) = version.artifact_key.as_deref() {
+        let storage = version
+            .artifact_storage
+            .as_deref()
+            .ok_or_else(|| "产物存储后端不可用".to_owned())?;
+        let backend = state
+            .storage
+            .get(storage)
+            .map_err(|_| "产物存储后端不可用".to_owned())?;
+        let stored = backend
+            .local_path(key)
+            .ok_or_else(|| "产物存储后端不支持本地读取".to_owned())?;
+        let artifact_type = version.artifact_type.as_deref().unwrap_or("other");
+        if artifact_type == "archive" {
+            let extractor = state
+                .archives
+                .get(version.artifact_ext.as_deref())
+                .map_err(|error| format!("归档解压失败: {error}"))?;
+            let dest = work_dir.to_path_buf();
+            let limits = ExtractLimits::default();
+            let tree = tokio::task::spawn_blocking(move || extractor.extract(&stored, &dest, &limits))
+                .await
+                .map_err(|error| format!("归档解压失败: {error}"))?
+                .map_err(|error| format!("归档解压失败: {error}"))?;
 
-        for entry in tree.entries {
-            match entry.kind {
-                EntryKind::Directory => executor::add_ancestor_dirs(&mut dirs, &entry.path, true),
-                EntryKind::File => {
-                    executor::add_ancestor_dirs(&mut dirs, &entry.path, false);
-                    files.push(PlannedFile {
-                        local: work_dir.join(&entry.path),
-                        remote: entry.path,
-                        mode: entry.mode,
-                        size: entry.size,
-                        sha256: entry.sha256,
-                    });
+            for entry in tree.entries {
+                match entry.kind {
+                    EntryKind::Directory => {
+                        executor::add_ancestor_dirs(&mut dirs, &entry.path, true)
+                    }
+                    EntryKind::File => {
+                        executor::add_ancestor_dirs(&mut dirs, &entry.path, false);
+                        files.push(PlannedFile {
+                            local: work_dir.join(&entry.path),
+                            remote: entry.path,
+                            mode: entry.mode,
+                            size: entry.size,
+                            sha256: entry.sha256,
+                        });
+                    }
                 }
             }
+        } else {
+            let artifact_name = version
+                .artifact_name
+                .as_deref()
+                .ok_or_else(|| "产物信息不完整".to_owned())?;
+            let artifact_size = version
+                .artifact_size
+                .ok_or_else(|| "产物信息不完整".to_owned())?;
+            let artifact_sha256 = version
+                .artifact_sha256
+                .as_deref()
+                .ok_or_else(|| "产物信息不完整".to_owned())?;
+            let mode = if artifact_type == "binary" { 0o755 } else { 0o644 };
+            files.push(PlannedFile {
+                local: stored,
+                remote: artifact_name.to_owned(),
+                mode,
+                size: artifact_size as u64,
+                sha256: artifact_sha256.to_owned(),
+            });
         }
+        true
     } else {
-        let mode = if version.artifact_type == "binary" { 0o755 } else { 0o644 };
-        files.push(PlannedFile {
-            local: stored,
-            remote: version.artifact_name.clone(),
-            mode,
-            size: version.artifact_size as u64,
-            sha256: version.artifact_sha256.clone(),
-        });
+        false
+    };
+
+    if !has_artifact && version.post_script.is_none() {
+        return Err("版本既没有构建产物也没有后置脚本".to_owned());
     }
 
-    Ok(ReleasePlan::new(dirs, files, version.post_script.clone()))
+    Ok(ReleasePlan::new(
+        dirs,
+        files,
+        version.post_script.clone(),
+        has_artifact,
+    ))
 }

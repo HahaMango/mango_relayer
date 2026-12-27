@@ -23,6 +23,13 @@ function versionLabel(software: Software): string {
     ? software.latest_version
     : "暂无版本";
 }
+
+function formatTime(value: string): string {
+  const normalized = value.includes("T") ? value : value.replace(" ", "T");
+  const date = new Date(normalized);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString("zh-CN", { hour12: false });
+}
 </script>
 
 <template>
@@ -81,6 +88,10 @@ function versionLabel(software: Software): string {
           <span>最新版本 <b>{{ versionLabel(software) }}</b></span>
           <span>部署模式 <b>{{ modeLabel(software.deploy_mode) }}</b></span>
           <span>服务器 <b>{{ software.server_count }}</b> 台</span>
+        </div>
+        <div class="time-row">
+          <span>创建于 <b>{{ formatTime(software.created_at) }}</b></span>
+          <span>更新于 <b>{{ formatTime(software.updated_at) }}</b></span>
         </div>
       </article>
 

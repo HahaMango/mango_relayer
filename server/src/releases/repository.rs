@@ -239,7 +239,11 @@ pub async fn list_batches(
             COUNT(*) FILTER (WHERE r.status = 'success') AS success_count,
             COUNT(*) FILTER (WHERE r.status = 'failed') AS failed_count,
             COUNT(*) FILTER (WHERE r.status IN ('pending', 'running')) AS active_count,
-            ARRAY_AGG(r.server_name ORDER BY r.id) AS server_names
+            ARRAY_AGG(r.server_name ORDER BY r.id) AS server_names,
+            COALESCE(
+                ARRAY_AGG(r.error_message ORDER BY r.id) FILTER (WHERE r.status = 'failed' AND r.error_message IS NOT NULL),
+                ARRAY[]::TEXT[]
+            ) AS error_messages
         FROM release_records r
         JOIN software_versions v ON v.id = r.version_id
         WHERE ($1::INTEGER IS NULL OR r.software_id = $1)

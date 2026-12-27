@@ -32,7 +32,14 @@ function authLabel(authType: Server["auth_type"]): string {
 }
 
 function credentialLabel(server: Server): string {
-  return server.has_credential ? "已配置" : "未配置";
+  return server.has_credential ? "已配置凭据" : "未配置凭据";
+}
+
+function formatTime(value: string): string {
+  const normalized = value.includes("T") ? value : value.replace(" ", "T");
+  const date = new Date(normalized);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString("zh-CN", { hour12: false });
 }
 
 function remove(server: Server) {
@@ -109,10 +116,16 @@ async function confirmRemove() {
           <b>{{ server.name }}</b>
           <small>{{ server.login_user }}@{{ server.host }}:{{ server.port }}</small>
         </button>
-        <span class="server-meta">
-          <span class="badge" :class="server.has_credential ? 'ok' : ''">{{ credentialLabel(server) }}</span>
-          <span>认证方式 <b>{{ authLabel(server.auth_type) }}</b></span>
-          <span>环境 <b>{{ server.environment }}</b></span>
+        <span class="server-side">
+          <span class="server-meta">
+            <span class="badge" :class="server.has_credential ? 'ok' : ''">{{ credentialLabel(server) }}</span>
+            <span>认证方式 <b>{{ authLabel(server.auth_type) }}</b></span>
+            <span>环境 <b>{{ server.environment }}</b></span>
+          </span>
+          <span class="time-row">
+            <span>创建于 <b>{{ formatTime(server.created_at) }}</b></span>
+            <span>更新于 <b>{{ formatTime(server.updated_at) }}</b></span>
+          </span>
         </span>
         <span class="server-actions">
           <button

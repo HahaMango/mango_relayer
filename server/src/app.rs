@@ -48,6 +48,10 @@ pub fn build_router(state: AppState) -> Router {
                 .layer(DefaultBodyLimit::disable()),
         )
         .route(
+            "/api/v1/software/{software_id}/versions/latest/script",
+            get(versions::routes::get_latest_script),
+        )
+        .route(
             "/api/v1/software/{software_id}/versions/{version_id}",
             get(versions::routes::get_version).delete(versions::routes::delete_version),
         )

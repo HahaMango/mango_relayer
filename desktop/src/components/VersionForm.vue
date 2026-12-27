@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { api, ApiError } from "../api/client";
 import type { Software } from "../api/types";
 
@@ -26,19 +26,33 @@ const softwareId = ref<number | null>(
 const selectedSoftware = computed(
   () => props.softwares.find((software) => software.id === softwareId.value) ?? null,
 );
-const selectedSoftwareValue = computed({
-  get: () => (softwareId.value === null ? "" : String(softwareId.value)),
-  set: (value: string) => {
-    softwareId.value = value === "" ? null : Number(value);
-  },
-});
+const dropdownOpen = ref(false);
+const dropdownRef = ref<HTMLElement | null>(null);
+
+function chooseSoftware(id: number | null) {
+  softwareId.value = id;
+  dropdownOpen.value = false;
+}
+
+function onDocumentClick(event: MouseEvent) {
+  if (!dropdownRef.value?.contains(event.target as Node)) {
+    dropdownOpen.value = false;
+  }
+}
+
+onMounted(() => document.addEventListener("mousedown", onDocumentClick));
+onBeforeUnmount(() => document.removeEventListener("mousedown", onDocumentClick));
 const version = ref("");
 const notes = ref("");
 const postScript = ref("");
 const scriptDialogOpen = ref(false);
 const scriptDraft = ref("");
 const scriptError = ref("");
+const templateLoading = ref(false);
+const templateHint = ref("");
+const templateError = ref("");
 const selectedFile = ref<File | null>(null);
+const fileInput = ref<HTMLInputElement | null>(null);
 const saving = ref(false);
 const error = ref("");
 
@@ -49,11 +63,40 @@ function scriptByteLength(value: string): number {
 function openScriptDialog() {
   scriptDraft.value = postScript.value;
   scriptError.value = "";
+  templateHint.value = "";
+  templateError.value = "";
   scriptDialogOpen.value = true;
 }
 
 function closeScriptDialog() {
   scriptDialogOpen.value = false;
+}
+
+async function loadLatestScript() {
+  const software = selectedSoftware.value;
+  templateError.value = "";
+  templateHint.value = "";
+  if (!software) {
+    templateError.value = "请先选择所属软件";
+    return;
+  }
+  templateLoading.value = true;
+  try {
+    const latest = await api.getLatestVersionScript(software.id);
+    if (!latest.post_script?.trim()) {
+      templateError.value = "暂无脚本";
+      return;
+    }
+    scriptDraft.value = latest.post_script;
+    templateHint.value = `已载入最新版本 ${latest.version} 的脚本，可修改后确定`;
+  } catch (cause) {
+    if (cause instanceof ApiError && cause.status === 401) {
+      return;
+    }
+    templateError.value = cause instanceof Error ? cause.message : String(cause);
+  } finally {
+    templateLoading.value = false;
+  }
 }
 
 function confirmScript() {
@@ -95,6 +138,13 @@ function onFileChange(event: Event) {
   selectedFile.value = file;
 }
 
+function clearSelectedFile() {
+  selectedFile.value = null;
+  if (fileInput.value) {
+    fileInput.value.value = "";
+  }
+}
+
 function isValidVersion(value: string): boolean {
   if (!/^(0|[1-9]\d{0,2})\.(0|[1-9]\d{0,2})\.(0|[1-9]\d{0,2})$/.test(value)) {
     return false;
@@ -124,11 +174,11 @@ async function save() {
     return;
   }
   const file = selectedFile.value;
-  if (!file) {
-    error.value = "请选择构建产物";
+  if (!file && !postScript.value.trim()) {
+    error.value = "构建产物和后执行脚本至少填写一项";
     return;
   }
-  if (file.size > MAX_ARTIFACT_SIZE) {
+  if (file && file.size > MAX_ARTIFACT_SIZE) {
     error.value = "构建产物不能超过 1 GiB";
     return;
   }
@@ -143,7 +193,7 @@ async function save() {
     await api.createVersion(software.id, {
       version: trimmedVersion,
       notes: trimmedNotes || undefined,
-      file,
+      file: file ?? undefined,
       post_script: postScript.value.trim() ? postScript.value : undefined,
     });
     emit("saved", software.id);
@@ -180,16 +230,53 @@ async function save() {
 
       <div class="field">
         <span class="label">所属软件 <i class="req">*</i></span>
-        <select
-          v-model="selectedSoftwareValue"
-          class="input software-select"
-          :disabled="saving || softwares.length === 0"
-        >
-          <option value="">请选择软件</option>
-          <option v-for="software in softwares" :key="software.id" :value="String(software.id)">
-            {{ software.name }}（{{ software.software_key }}）
-          </option>
-        </select>
+        <div ref="dropdownRef" class="select-menu" :class="{ open: dropdownOpen }">
+          <button
+            type="button"
+            class="input software-select"
+            :disabled="saving || softwares.length === 0"
+            aria-haspopup="listbox"
+            :aria-expanded="dropdownOpen"
+            @click="dropdownOpen = !dropdownOpen"
+          >
+            <span class="select-value" :class="{ placeholder: !selectedSoftware }">
+              {{
+                selectedSoftware
+                  ? `${selectedSoftware.name}（${selectedSoftware.software_key}）`
+                  : "请选择软件"
+              }}
+            </span>
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m4 6 4 4 4-4" />
+            </svg>
+          </button>
+          <Transition name="menu-pop">
+            <div v-if="dropdownOpen" class="select-pop" role="listbox">
+              <button
+                type="button"
+                class="select-option"
+                :class="{ active: softwareId === null }"
+                role="option"
+                :aria-selected="softwareId === null"
+                @click="chooseSoftware(null)"
+              >
+                请选择软件
+              </button>
+              <button
+                v-for="software in softwares"
+                :key="software.id"
+                type="button"
+                class="select-option"
+                :class="{ active: software.id === softwareId }"
+                role="option"
+                :aria-selected="software.id === softwareId"
+                @click="chooseSoftware(software.id)"
+              >
+                {{ software.name }}（{{ software.software_key }}）
+              </button>
+            </div>
+          </Transition>
+        </div>
         <p v-if="softwares.length === 0" class="hint">暂无软件，请先新建软件。</p>
       </div>
 
@@ -212,13 +299,13 @@ async function save() {
           placeholder="描述本次更新内容…"
           :disabled="saving"
         ></textarea>
-        <p class="hint">可选，最长 {{ MAX_NOTES_LENGTH }} 字符。</p>
       </div>
 
       <div class="field">
-        <span class="label">编译产物 <i class="req">*</i></span>
+        <span class="label">编译产物</span>
         <label class="upload-box" :class="{ 'has-file': selectedFile }">
           <input
+            ref="fileInput"
             class="file-input"
             type="file"
             :disabled="saving"
@@ -227,7 +314,17 @@ async function save() {
           <span class="file-picker-text">{{ fileLabel }}</span>
           <span class="browse">{{ selectedFile ? "重新选择" : "浏览文件" }}</span>
         </label>
-        <p class="hint">仅支持单个产物，最大 1 GiB。压缩包仅支持 zip、jar、war、tar、tar.gz、tgz、tar.bz2、tbz2、tar.xz、txz、tar.zst、zst，其他格式将被拒绝。</p>
+        <button
+          v-if="selectedFile"
+          class="btn"
+          type="button"
+          :disabled="saving"
+          @click="clearSelectedFile"
+        >
+          移除已选产物
+        </button>
+        <p class="hint">可选，与后执行脚本至少填写一项；可同时填写。仅支持单个产物，最大 1 GiB。</p>
+        <p class="hint">压缩包仅支持 zip、jar、war、tar、tar.gz、tgz、tar.bz2、tbz2、tar.xz、txz、tar.zst、zst，其他格式将被拒绝。</p>
       </div>
 
       <div class="field">
@@ -239,12 +336,12 @@ async function save() {
           <span class="script-status">
             {{
               postScript.trim()
-                ? `已填写（${scriptByteLength(postScript)} 字节）`
-                : "未填写（可选）"
+                ? `已填写`
+                : "未填写（可选，与编译产物至少填写一项）"
             }}
           </span>
         </div>
-        <p class="hint">创建时粘贴脚本内容，随版本保存，最长 64 KB。</p>
+        <p class="hint">创建时粘贴脚本内容，随版本保存，最长 64 KB。只填写脚本时不推送产物，直接在目标机执行脚本。</p>
       </div>
 
       <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -269,9 +366,20 @@ async function save() {
           spellcheck="false"
           placeholder="在此粘贴后执行脚本…"
         ></textarea>
+        <p v-if="templateHint" class="hint">{{ templateHint }}</p>
+        <p v-if="templateError" class="error" role="alert">{{ templateError }}</p>
         <p v-if="scriptError" class="error" role="alert">{{ scriptError }}</p>
         <div class="modal-actions">
           <button class="btn danger" type="button" @click="scriptDraft = ''">清空</button>
+          <button
+            class="btn"
+            type="button"
+            :disabled="templateLoading"
+            :title="selectedSoftware ? '' : '请先选择所属软件'"
+            @click="loadLatestScript"
+          >
+            {{ templateLoading ? "加载中…" : "载入最近版本脚本" }}
+          </button>
           <span class="modal-spacer"></span>
           <button class="btn" type="button" @click="closeScriptDialog">取消</button>
           <button class="btn primary" type="button" @click="confirmScript">确定</button>

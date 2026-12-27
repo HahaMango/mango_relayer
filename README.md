@@ -40,16 +40,16 @@ cargo run
 - `GET /api/v1/software/{id}`：软件详情，`version_count` 和 `latest_version` 来自真实版本记录
 - `POST /api/v1/software/{id}`：全量更新软件，请求体与创建一致（`software_key`、`name`、`deploy_mode`、`server_ids` 必填）
 - `GET /api/v1/software/{software_id}/versions`：软件版本列表，按版本号数值降序返回，不返回内部存储 key
-- `POST /api/v1/software/{software_id}/versions`：创建版本并上传单个构建产物，使用 multipart 字段 `version`（必填）、`notes`（可选）和 `file`（必填），成功返回 `201`；版本号格式为 `x.x.x`（每段 `0..999`，不允许前导零），说明最长 1024 字符
-- `GET /api/v1/software/{software_id}/versions/{version_id}`：版本详情及产物元数据（名称、大小、SHA-256、存储后端）
-- `DELETE /api/v1/software/{software_id}/versions/{version_id}`：删除版本并清理其构建产物，成功返回 `204`
-- `GET /api/v1/software/{software_id}/versions/{version_id}/artifact`：流式下载版本构建产物，响应带原始文件名和内容长度
+- `POST /api/v1/software/{software_id}/versions`：创建版本，使用 multipart 字段 `version`（必填）、`notes`（可选）、`file`（可选，单个构建产物）和 `post_script`（可选，后执行脚本），`file` 与 `post_script` 至少填写一项（可同时填写），成功返回 `201`；版本号格式为 `x.x.x`（每段 `0..999`，不允许前导零），说明最长 1024 字符
+- `GET /api/v1/software/{software_id}/versions/{version_id}`：版本详情及产物元数据（无产物时相关字段为 `null`）
+- `DELETE /api/v1/software/{software_id}/versions/{version_id}`：删除版本并清理其构建产物（如有），成功返回 `204`
+- `GET /api/v1/software/{software_id}/versions/{version_id}/artifact`：流式下载版本构建产物，响应带原始文件名和内容长度；无产物的版本返回未找到
 - `POST /api/v1/software/{software_id}/versions/{version_id}/releases`：手动发布，请求体 `{ "server_ids": [1, 2] }`，须为软件关联服务器的非空子集，成功返回 `201` 与本次批次详情
 - `GET /api/v1/releases`：发布批次列表，按创建时间倒序，支持 `software_id`、`version_id`、`status` 查询参数
 - `GET /api/v1/releases/{batch_id}`：发布批次详情，包含每台目标服务器的步骤、上传进度、错误信息与日志末尾
 - `POST /api/v1/servers/{id}/host-key/reset`：清除服务器已记录的主机指纹，下次发布时重新信任
 
-版本创建后不可编辑或替换产物，需要修正时只能删除后重新创建；存在发布记录的版本不可删除。单个构建产物上限为 1 GiB，超限返回 `413`；服务端采用流式写入存储并计算 SHA-256，不将整个文件读入内存。部署反向代理或网关时需同步放宽请求体大小和超时限制。
+版本创建后不可编辑或替换产物，需要修正时只能删除后重新创建；存在发布记录的版本不可删除。单个构建产物上限为 1 GiB，超限返回 `413`；服务端采用流式写入存储并计算 SHA-256，不将整个文件读入内存。部署反向代理或网关时需同步放宽请求体大小和超时限制。只填写后执行脚本的版本没有产物，发布时跳过解压、上传、校验与安装，直接在目标机 `deploy_path` 下执行脚本（该目录不存在时会先创建）。
 
 ### 归档支持格式
 
@@ -61,7 +61,7 @@ cargo run
 - `manual` 软件创建版本后不自动发布，需在版本列表点击“发布”并选择服务器；两种模式均可手动重新发布。
 - 同一软件在同一台服务器上同时只允许一个进行中的发布，冲突的目标标记失败，同批次其他目标不受影响。
 - 归档在云端解压一次，经 SFTP 上传到目标机 `deploy_path` 下的临时目录，校验 SHA-256 后合并覆盖安装，不删除已有文件，不在目标机解压；归档内相对路径直接映射到 `deploy_path`。
-- 二进制产物安装为 `deploy_path/<原始文件名>` 并设置 `0755` 权限；安装后在 `deploy_path` 下执行后置脚本，失败或超时（300 秒）视为该目标失败，不回滚。
+- 二进制产物安装为 `deploy_path/<原始文件名>` 并设置 `0755` 权限；安装后在 `deploy_path` 下执行后置脚本，失败或超时（300 秒）视为该目标失败，不回滚。仅脚本版本没有安装步骤，确保 `deploy_path` 存在后直接执行脚本。
 - 失败的目标需由用户重新手动发布到该服务器；服务重启时未结束的发布记录会被标记为失败。
 - 服务器需要有可用凭据。首次发布时自动记录主机指纹（TOFU），指纹变化时中止发布，可通过主机指纹重置接口清除后重新信任。远端需提供 `sha256sum` 与 `find` 命令。
 

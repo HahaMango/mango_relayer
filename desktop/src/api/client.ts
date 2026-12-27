@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
   ArtifactDownload,
+  LatestVersionScript,
   ReleaseBatchDetail,
   ReleaseBatchSummary,
   ReleaseListFilter,
@@ -209,6 +210,12 @@ export const api = {
     return request<SoftwareVersion[]>(`/api/v1/software/${softwareId}/versions`);
   },
 
+  getLatestVersionScript(softwareId: number): Promise<LatestVersionScript> {
+    return request<LatestVersionScript>(
+      `/api/v1/software/${softwareId}/versions/latest/script`,
+    );
+  },
+
   getVersion(softwareId: number, versionId: number): Promise<SoftwareVersion> {
     return request<SoftwareVersion>(
       `/api/v1/software/${softwareId}/versions/${versionId}`,
@@ -225,7 +232,9 @@ export const api = {
     if (input.post_script?.trim()) {
       form.append("post_script", input.post_script);
     }
-    form.append("file", input.file);
+    if (input.file) {
+      form.append("file", input.file);
+    }
     return request<SoftwareVersion>(`/api/v1/software/${softwareId}/versions`, {
       method: "POST",
       body: form,

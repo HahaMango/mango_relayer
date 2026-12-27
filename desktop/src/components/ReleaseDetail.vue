@@ -42,11 +42,35 @@ const STATUS_LABELS: Record<string, string> = {
   partial: "部分成功",
 };
 
+const STATUS_ICONS: Record<string, string> = {
+  running: "↻",
+  success: "✓",
+  failed: "✕",
+  partial: "!",
+};
+
 const detail = ref<ReleaseBatchDetail | null>(null);
 const error = ref("");
 let timer: number | undefined;
 
 const finished = computed(() => detail.value !== null && detail.value.status !== "running");
+
+const visibleSteps = computed(() =>
+  detail.value?.artifact_name
+    ? STEP_ORDER
+    : STEP_ORDER.filter(
+        (step) => step !== "uploading" && step !== "verifying" && step !== "installing",
+      ),
+);
+
+const counts = computed(() => {
+  const records = detail.value?.records ?? [];
+  return {
+    total: records.length,
+    success: records.filter((record) => record.status === "success").length,
+    failed: records.filter((record) => record.status === "failed").length,
+  };
+});
 
 function stopPolling() {
   window.clearInterval(timer);
@@ -71,15 +95,23 @@ async function load() {
 
 function stepState(record: ReleaseRecord, step: string): "done" | "current" | "todo" | "failed" {
   if (record.status === "success") return "done";
-  if (record.status === "failed" && record.current_step === "failed") {
-    return "todo";
-  }
-  const current = STEP_ORDER.indexOf(record.current_step ?? "");
-  const index = STEP_ORDER.indexOf(step);
+  const current = visibleSteps.value.indexOf(record.current_step ?? "");
   if (current < 0) return "todo";
+  const index = visibleSteps.value.indexOf(step);
   if (index < current) return "done";
   if (index === current) return record.status === "failed" ? "failed" : "current";
   return "todo";
+}
+
+function stepMark(record: ReleaseRecord, step: string, index: number): string {
+  const state = stepState(record, step);
+  if (state === "done") return "✓";
+  if (state === "failed") return "✕";
+  return String(index + 1);
+}
+
+function showFailedNode(record: ReleaseRecord): boolean {
+  return record.status === "failed" && !STEP_ORDER.includes(record.current_step ?? "");
 }
 
 function percent(record: ReleaseRecord): number {
@@ -119,60 +151,82 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="page">
+  <section class="page release-detail">
     <div class="toolbar">
       <div class="crumb">发布 / 发布详情</div>
-      <div class="actions">
-        <button class="btn" type="button" @click="emit('back')">返回发布记录</button>
-      </div>
     </div>
 
     <p v-if="error" class="error banner" role="alert">{{ error }}</p>
     <div v-if="!detail && !error" class="empty-state">正在加载发布详情…</div>
 
     <template v-if="detail">
-      <div class="title-row">
+      <div class="wizard-head">
+        <button class="back" type="button" aria-label="返回" @click="emit('back')">
+          <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10 3.5 5.5 8l4.5 4.5" />
+          </svg>
+        </button>
         <div>
           <h1>{{ detail.software_name }} · {{ detail.version }}</h1>
           <p>
-            {{ detail.trigger === "auto" ? "自动发布" : "手动发布" }} · {{ formatTime(detail.created_at) }}
+            {{ detail.trigger === "auto" ? "自动发布" : "手动发布" }} · {{ formatTime(detail.created_at) }} ·
+            发布 ID <code class="release-id">{{ detail.batch_id }}</code>
           </p>
         </div>
-        <span class="badge" :class="detail.status === 'success' ? 'ok' : detail.status === 'failed' ? 'danger' : ''">
-          {{ STATUS_LABELS[detail.status] ?? detail.status }}
-        </span>
       </div>
 
-      <div v-for="record in detail.records" :key="record.id" class="form-card">
-        <div class="title-row">
-          <h2 class="form-title">{{ record.server_name }}（{{ record.host }}:{{ record.port }}）</h2>
-          <span class="badge">{{ STEP_LABELS[record.status] ?? record.status }}</span>
+      <div class="release-status-hero" :class="`status-${detail.status}`" role="status">
+        <span class="release-status-icon" aria-hidden="true">{{ STATUS_ICONS[detail.status] ?? "•" }}</span>
+        <div class="release-status-body">
+          <b>{{ STATUS_LABELS[detail.status] ?? detail.status }}</b>
+          <small>共 {{ counts.total }} 台服务器 · 成功 {{ counts.success }} · 失败 {{ counts.failed }}</small>
+        </div>
+      </div>
+
+      <div v-for="record in detail.records" :key="record.id" class="form-card release-card">
+        <div class="release-card-head">
+          <div>
+            <h2 class="form-title">{{ record.server_name }}</h2>
+            <p class="release-host">{{ record.login_user }}@{{ record.host }}:{{ record.port }} · {{ record.deploy_path }}</p>
+          </div>
         </div>
 
-        <ol class="steps">
+        <ol class="timeline">
           <li
-            v-for="step in STEP_ORDER"
+            v-for="(step, index) in visibleSteps"
             :key="step"
+            class="timeline-item"
             :class="stepState(record, step)"
           >
-            {{ STEP_LABELS[step] }}
+            <span class="timeline-dot" aria-hidden="true">{{ stepMark(record, step, index) }}</span>
+            <div class="timeline-body">
+              <span class="timeline-label">{{ STEP_LABELS[step] }}</span>
+              <div v-if="step === 'uploading' && (record.uploaded_bytes > 0 || record.current_step === 'uploading')" class="progress">
+                <div class="progress-bar"><span :style="{ width: `${percent(record)}%` }"></span></div>
+                <small>
+                  {{ percent(record) }}% · {{ formatSize(record.uploaded_bytes) }} / {{ formatSize(record.total_bytes) }}
+                  · {{ record.completed_files }} / {{ record.total_files }} 个文件
+                </small>
+              </div>
+            </div>
+          </li>
+          <li v-if="showFailedNode(record)" class="timeline-item failed">
+            <span class="timeline-dot" aria-hidden="true">✕</span>
+            <div class="timeline-body">
+              <span class="timeline-label">发布失败</span>
+            </div>
           </li>
         </ol>
 
-        <div v-if="record.uploaded_bytes > 0 || record.current_step === 'uploading'" class="progress">
-          <div class="progress-bar"><span :style="{ width: `${percent(record)}%` }"></span></div>
-          <small>
-            {{ percent(record) }}% · {{ formatSize(record.uploaded_bytes) }} / {{ formatSize(record.total_bytes) }}
-            · {{ record.completed_files }} / {{ record.total_files }} 个文件
-          </small>
+        <p v-if="record.error_message" class="error release-error" role="alert">{{ record.error_message }}</p>
+        <pre v-if="record.log_tail" class="script-preview release-log">{{ record.log_tail }}</pre>
+        <div class="release-times">
+          <span>开始 {{ formatTime(record.started_at) }}</span>
+          <span>结束 {{ formatTime(record.finished_at) }}</span>
         </div>
-
-        <p v-if="record.error_message" class="error" role="alert">{{ record.error_message }}</p>
-        <pre v-if="record.log_tail" class="script-preview">{{ record.log_tail }}</pre>
-        <small>开始 {{ formatTime(record.started_at) }} · 结束 {{ formatTime(record.finished_at) }}</small>
       </div>
 
-      <p v-if="finished" class="hint">发布已结束，已停止刷新。</p>
+      <p v-if="finished" class="hint release-hint">发布已结束，已停止刷新。</p>
     </template>
   </section>
 </template>

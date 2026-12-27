@@ -15,7 +15,7 @@ use crate::{
 
 use super::{
     artifact::classify_artifact,
-    dto::{NewVersion, SoftwareVersionResponse},
+    dto::{LatestVersionScriptResponse, NewVersion, SoftwareVersionResponse},
     repository,
 };
 
@@ -43,6 +43,25 @@ pub async fn list(
         .into_iter()
         .map(SoftwareVersionResponse::from)
         .collect())
+}
+
+pub async fn latest_script(
+    state: &AppState,
+    software_id: i32,
+) -> Result<LatestVersionScriptResponse, AppError> {
+    let mut conn = state.db.acquire().await?;
+    ensure_software_exists(&mut conn, software_id).await?;
+    let latest = repository::find_latest_version_script(&mut conn, software_id).await?;
+    Ok(match latest {
+        Some((version, post_script)) => LatestVersionScriptResponse {
+            version: Some(version),
+            post_script,
+        },
+        None => LatestVersionScriptResponse {
+            version: None,
+            post_script: None,
+        },
+    })
 }
 
 pub async fn get(
@@ -101,14 +120,19 @@ pub async fn delete(state: &AppState, software_id: i32, version_id: i32) -> Resu
         .ok_or_else(version_not_found)?;
     tx.commit().await?;
 
-    if let Err(error) = delete_artifact(state, &row.artifact_storage, &row.artifact_key).await {
-        tracing::warn!(
-            %error,
-            software_id,
-            version_id,
-            backend = %row.artifact_storage,
-            "failed to delete version artifact after deleting record"
-        );
+    if let (Some(storage), Some(key)) = (
+        row.artifact_storage.as_deref(),
+        row.artifact_key.as_deref(),
+    ) {
+        if let Err(error) = delete_artifact(state, storage, key).await {
+            tracing::warn!(
+                %error,
+                software_id,
+                version_id,
+                backend = %storage,
+                "failed to delete version artifact after deleting record"
+            );
+        }
     }
 
     Ok(())
@@ -124,20 +148,26 @@ pub async fn open_artifact(
         .await?
         .ok_or_else(version_not_found)?;
 
+    let Some(storage) = row.artifact_storage.as_deref() else {
+        return Err(artifact_not_found());
+    };
+    let Some(key) = row.artifact_key.as_deref() else {
+        return Err(artifact_not_found());
+    };
+    let Some(name) = row.artifact_name else {
+        return Err(artifact_not_found());
+    };
+    let Some(size) = row.artifact_size else {
+        return Err(artifact_not_found());
+    };
+
     let backend = state
         .storage
-        .get(&row.artifact_storage)
+        .get(storage)
         .map_err(map_storage_error)?;
-    let stream = backend
-        .open(&row.artifact_key)
-        .await
-        .map_err(map_storage_error)?;
+    let stream = backend.open(key).await.map_err(map_storage_error)?;
 
-    Ok(ArtifactDownload {
-        name: row.artifact_name,
-        size: row.artifact_size,
-        stream,
-    })
+    Ok(ArtifactDownload { name, size, stream })
 }
 
 async fn ensure_software_exists(
@@ -154,9 +184,17 @@ async fn ensure_software_exists(
 }
 
 async fn validate_archive(state: &AppState, fields: &NewVersion) -> Result<(), AppError> {
-    if fields.artifact_type != "archive" {
+    if fields.artifact_type.as_deref() != Some("archive") {
         return Ok(());
     }
+    let storage = fields
+        .artifact_storage
+        .as_deref()
+        .ok_or_else(|| AppError::Validation("artifact storage is missing".to_owned()))?;
+    let key = fields
+        .artifact_key
+        .as_deref()
+        .ok_or_else(|| AppError::Validation("artifact key is missing".to_owned()))?;
 
     let extractor = state
         .archives
@@ -164,10 +202,10 @@ async fn validate_archive(state: &AppState, fields: &NewVersion) -> Result<(), A
         .map_err(|error| AppError::Validation(error.to_string()))?;
     let backend = state
         .storage
-        .get(&fields.artifact_storage)
+        .get(storage)
         .map_err(map_storage_error)?;
     let archive = backend
-        .local_path(&fields.artifact_key)
+        .local_path(key)
         .ok_or_else(|| AppError::Internal("artifact storage backend is not available".to_owned()))?;
 
     let scratch = state
@@ -314,21 +352,48 @@ async fn parse_and_store(
         Some(raw) => validate_post_script(&raw)?,
         None => None,
     };
-    let file = file_info.ok_or_else(|| AppError::Validation("file is required".to_owned()))?;
-    let artifact_size = i64::try_from(file.size)
-        .map_err(|_| AppError::PayloadTooLarge("artifact size is out of range".to_owned()))?;
+    if file_info.is_none() && post_script.is_none() {
+        return Err(AppError::Validation(
+            "artifact or post_script is required".to_owned(),
+        ));
+    }
+    let artifact = match file_info {
+        Some(file) => {
+            let artifact_size = i64::try_from(file.size)
+                .map_err(|_| AppError::PayloadTooLarge("artifact size is out of range".to_owned()))?;
+            (
+                Some(file.storage),
+                Some(file.key),
+                Some(file.name),
+                Some(artifact_size),
+                Some(file.sha256),
+                file.ext,
+                Some(file.kind.to_owned()),
+            )
+        }
+        None => (None, None, None, None, None, None, None),
+    };
+    let (
+        artifact_storage,
+        artifact_key,
+        artifact_name,
+        artifact_size,
+        artifact_sha256,
+        artifact_ext,
+        artifact_type,
+    ) = artifact;
 
     Ok(NewVersion {
         version,
         sort_key,
         notes,
-        artifact_storage: file.storage,
-        artifact_key: file.key,
-        artifact_name: file.name,
+        artifact_storage,
+        artifact_key,
+        artifact_name,
         artifact_size,
-        artifact_sha256: file.sha256,
-        artifact_ext: file.ext,
-        artifact_type: file.kind.to_owned(),
+        artifact_sha256,
+        artifact_ext,
+        artifact_type,
         post_script,
     })
 }
@@ -531,4 +596,8 @@ fn map_storage_error(error: StorageError) -> AppError {
 
 fn version_not_found() -> AppError {
     AppError::NotFound("version not found".to_owned())
+}
+
+fn artifact_not_found() -> AppError {
+    AppError::NotFound("artifact not found".to_owned())
 }

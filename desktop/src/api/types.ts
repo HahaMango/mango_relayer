@@ -54,21 +54,29 @@ export interface SoftwareVersion {
   software_id: number;
   version: string;
   notes: string | null;
-  artifact_name: string;
-  artifact_size: number;
-  artifact_sha256: string;
+  artifact_name: string | null;
+  artifact_size: number | null;
+  artifact_sha256: string | null;
   artifact_ext: string | null;
-  artifact_type: "binary" | "archive" | "other";
+  artifact_type: "binary" | "archive" | "other" | null;
   post_script: string | null;
-  artifact_storage: string;
+  artifact_storage: string | null;
   created_at: string;
   updated_at: string;
+  latest_release_batch_id: string | null;
+  latest_release_status: ReleaseBatchStatus | null;
+  latest_release_created_at: string | null;
+}
+
+export interface LatestVersionScript {
+  version: string | null;
+  post_script: string | null;
 }
 
 export interface VersionInput {
   version: string;
   notes?: string;
-  file: File;
+  file?: File;
   post_script?: string;
 }
 
@@ -94,6 +102,7 @@ export interface ReleaseBatchSummary {
   failed_count: number;
   active_count: number;
   server_names: string[];
+  error_messages: string[];
   created_at: string;
 }
 
@@ -126,10 +135,10 @@ export interface ReleaseBatchDetail {
   software_name: string;
   version_id: number;
   version: string;
-  artifact_name: string;
-  artifact_size: number;
-  artifact_sha256: string;
-  artifact_type: "binary" | "archive" | "other";
+  artifact_name: string | null;
+  artifact_size: number | null;
+  artifact_sha256: string | null;
+  artifact_type: "binary" | "archive" | "other" | null;
   post_script: string | null;
   created_at: string;
   records: ReleaseRecord[];

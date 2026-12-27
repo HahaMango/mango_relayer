@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { api, ApiError } from "../api/client";
 import type {
   ReleaseBatchStatus,
@@ -7,6 +7,7 @@ import type {
   Software,
   SoftwareVersion,
 } from "../api/types";
+import FilterSelect from "./FilterSelect.vue";
 
 const props = defineProps<{
   softwares: Software[];
@@ -33,6 +34,24 @@ const versions = ref<SoftwareVersion[]>([]);
 const batches = ref<ReleaseBatchSummary[]>([]);
 const loading = ref(false);
 const error = ref("");
+
+const softwareOptions = computed<{ label: string; value: number | null }[]>(() => [
+  { label: "全部软件", value: null },
+  ...props.softwares.map((software) => ({ label: software.name, value: software.id })),
+]);
+
+const versionOptions = computed<{ label: string; value: number | null }[]>(() => [
+  { label: "全部版本", value: null },
+  ...versions.value.map((version) => ({ label: version.version, value: version.id })),
+]);
+
+const statusOptions: { label: string; value: ReleaseBatchStatus | "" }[] = [
+  { label: "全部状态", value: "" },
+  ...(Object.entries(STATUS_LABELS) as [ReleaseBatchStatus, string][]).map(([value, label]) => ({
+    label,
+    value,
+  })),
+];
 
 async function loadVersions() {
   if (softwareId.value === null) {
@@ -65,6 +84,14 @@ async function load() {
   }
 }
 
+function failureReason(batch: ReleaseBatchSummary): string {
+  return batch.error_messages.join("；");
+}
+
+function shortReason(text: string): string {
+  return text.length > 10 ? `${text.slice(0, 10)}…` : text;
+}
+
 function formatTime(value: string): string {
   const date = new Date(value.includes("T") ? value : value.replace(" ", "T"));
   if (Number.isNaN(date.getTime())) return value;
@@ -92,7 +119,6 @@ onMounted(async () => {
     <div class="toolbar">
       <div class="crumb">发布 / 发布记录</div>
       <div class="actions">
-        <button class="btn" type="button" @click="emit('back')">返回</button>
         <button class="btn" type="button" :disabled="loading" @click="load">刷新</button>
       </div>
     </div>
@@ -105,30 +131,20 @@ onMounted(async () => {
     <div class="version-filterbar">
       <div class="version-filter">
         <span>软件</span>
-        <select v-model="softwareId" class="software-filter">
-          <option :value="null">全部软件</option>
-          <option v-for="software in softwares" :key="software.id" :value="software.id">
-            {{ software.name }}
-          </option>
-        </select>
+        <FilterSelect v-model="softwareId" :options="softwareOptions" placeholder="全部软件" />
       </div>
       <div class="version-filter">
         <span>版本</span>
-        <select v-model="versionId" class="software-filter" :disabled="softwareId === null">
-          <option :value="null">全部版本</option>
-          <option v-for="version in versions" :key="version.id" :value="version.id">
-            {{ version.version }}
-          </option>
-        </select>
+        <FilterSelect
+          v-model="versionId"
+          :options="versionOptions"
+          placeholder="全部版本"
+          :disabled="softwareId === null"
+        />
       </div>
       <div class="version-filter">
         <span>状态</span>
-        <select v-model="status" class="software-filter">
-          <option value="">全部状态</option>
-          <option v-for="(label, value) in STATUS_LABELS" :key="value" :value="value">
-            {{ label }}
-          </option>
-        </select>
+        <FilterSelect v-model="status" :options="statusOptions" placeholder="全部状态" />
       </div>
     </div>
 
@@ -138,26 +154,53 @@ onMounted(async () => {
       <b>暂无发布记录</b>
       <p>在版本列表中点击“发布”即可开始发布。</p>
     </div>
-    <div v-else class="version-list">
-      <article v-for="batch in batches" :key="batch.batch_id" class="version-row">
-        <div class="version-name">
-          <div class="version-title">
-            <b>{{ batch.software_name }}</b>
-            <span class="badge">{{ batch.version }}</span>
-          </div>
-          <small>{{ batch.trigger === "auto" ? "自动发布" : "手动发布" }}</small>
-        </div>
-        <div class="version-notes">
-          {{ batch.server_names.join("、") }}：成功 {{ batch.success_count }} / 失败 {{ batch.failed_count }} / 共 {{ batch.server_count }}
-        </div>
-        <div class="version-artifact">
-          <span class="badge">{{ STATUS_LABELS[batch.status] }}</span>
-        </div>
-        <div class="version-time">{{ formatTime(batch.created_at) }}</div>
-        <div class="version-actions">
-          <button class="btn" type="button" @click="emit('open', batch.batch_id)">详情</button>
-        </div>
-      </article>
+    <div v-else class="version-table-wrap">
+      <table class="version-table">
+        <thead>
+          <tr>
+            <th class="col-software">软件 / 版本</th>
+            <th class="col-batch">发布 ID</th>
+            <th>服务器</th>
+            <th class="col-status">状态</th>
+            <th class="col-created">发布时间</th>
+            <th class="col-actions">操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="batch in batches" :key="batch.batch_id">
+            <td>
+              <div class="version-name">
+                <div class="version-title">
+                  <b>{{ batch.software_name }}</b>
+                  <b class="release-version">{{ batch.version }}</b>
+                </div>
+                <small>{{ batch.trigger === "auto" ? "自动发布" : "手动发布" }}</small>
+              </div>
+            </td>
+            <td>
+              <code class="release-id" :title="batch.batch_id">{{ batch.batch_id }}</code>
+            </td>
+            <td class="version-notes">
+              {{ batch.server_names.join("、") }}：成功 {{ batch.success_count }} / 失败 {{ batch.failed_count }} / 共 {{ batch.server_count }}
+            </td>
+            <td>
+              <span class="badge" :class="`status-${batch.status}`">{{ STATUS_LABELS[batch.status] }}</span>
+              <span
+                v-if="failureReason(batch)"
+                class="release-reason"
+                :title="failureReason(batch)"
+              >{{ shortReason(failureReason(batch)) }}</span>
+            </td>
+            <td class="version-time">{{ formatTime(batch.created_at) }}</td>
+            <td>
+              <button class="btn" type="button" @click="emit('open', batch.batch_id)">详情</button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="footnote">
+      <span>已显示 {{ batches.length }} 次发布</span>
     </div>
   </section>
 </template>

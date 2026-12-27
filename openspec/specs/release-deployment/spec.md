@@ -1,4 +1,10 @@
-## ADDED Requirements
+# release-deployment
+
+## Purpose
+
+Persist deployment release records, execute artifact deployment and post-deploy scripts over SSH/SFTP, and expose release APIs and desktop UI progress.
+
+## Requirements
 
 ### Requirement: 发布记录单表持久化与批次查询
 API SHALL 使用 PostgreSQL 单表 `release_records` 持久化发布记录，每个软件版本发往某台服务器的一次发布尝试占一行，同一次发布动作（一次手动提交或一次自动触发）产生的行共享同一个 `batch_id`。每行 SHALL 包含自增 ID、`batch_id`、软件 ID、版本 ID、服务器 ID、触发方式（`auto` 或 `manual`）、状态（`pending`、`running`、`success`、`failed`）、软件名称、部署路径、服务器名称/主机/端口/登录用户快照、当前步骤、已上传字节、总字节、已完成文件数、总文件数、错误信息、发布过程与远程输出末尾日志以及创建/开始/结束时间。发布过程日志与脚本输出统一追加到该行日志，MUST 仅保留末尾 64 KiB。版本号、产物元数据（名称、类型、大小、SHA-256、存储后端、存储 key）与 `post_script` MUST NOT 在发布记录行中重复保存，查询与执行时按 `version_id` 关联不可变的软件版本记录获取。存在任意发布记录行的版本 MUST NOT 被删除。批次整体状态 SHALL 由该 `batch_id` 下各行的状态聚合计算：存在 `pending` 或 `running` 行为进行中，全部 `success` 为 `success`，全部 `failed` 为 `failed`，既有成功又有失败为 `partial`，不单独持久化。
@@ -97,7 +103,7 @@ API SHALL 提供 `POST /api/v1/software/{software_id}/versions/{version_id}/rele
 - **THEN** 新记录正常进入执行
 
 ### Requirement: 服务端准备发布产物
-执行发布前，服务端 MUST 在 `MANGO_RELAYER_ARTIFACT_DIR` 下的独立工作目录中准备待部署内容：归档产物使用 `ArchiveRegistry` 解压一次并产出文件清单（相对路径、大小、权限、SHA-256），供该 `batch_id` 下全部记录行复用；二进制或其他非归档产物视为单个文件清单。工作目录 MUST 在批次全部行进入终态后清理；归档解压失败时该批次全部行标记为失败并记录原因。
+执行发布前，服务端 MUST 在 `MANGO_RELAYER_ARTIFACT_DIR` 下的独立工作目录中准备待部署内容：归档产物使用 `ArchiveRegistry` 解压一次并产出文件清单（相对路径、大小、权限、SHA-256），供该 `batch_id` 下全部记录行复用；二进制或其他非归档产物视为单个文件清单。工作目录 MUST 在批次全部行进入终态后清理；归档解压失败时该批次全部行标记为失败并记录原因。版本没有产物（仅填写后置脚本）时 SHALL 跳过准备、上传、校验与安装步骤，静默成功即可；既有产物又有脚本时先安装产物再执行脚本。
 
 #### Scenario: 归档只解压一次
 - **WHEN** 一个包含多台服务器记录的批次对应的产物是受支持的归档
@@ -155,7 +161,11 @@ API SHALL 提供 `POST /api/v1/software/{software_id}/versions/{version_id}/rele
 - **THEN** 发布批次详情返回该行的已上传字节、总字节、已完成文件数、总文件数以及按字节计算的百分比
 
 ### Requirement: 后置脚本执行
-安装完成后，若版本快照中的 `post_script` 非空，服务端 SHALL 在目标机 `deploy_path` 下通过 shell 执行该脚本，并将标准输出与标准错误追加到该行末尾日志（与过程日志共享 64 KiB 上限）。脚本非零退出、超过超时时间或执行连接中断时，该记录行 MUST 标记为 `failed` 并记录原因；脚本失败不触发回滚。`post_script` 为空时该记录行直接进入成功状态。
+安装完成后（版本无产物时跳过安装），若版本快照中的 `post_script` 非空，服务端 SHALL 在目标机 `deploy_path` 下通过 shell 执行该脚本（目录不存在时先创建），并将标准输出与标准错误追加到该行末尾日志（与过程日志共享 64 KiB 上限）。脚本非零退出、超过超时时间或执行连接中断时，该记录行 MUST 标记为 `failed` 并记录原因；脚本失败不触发回滚。`post_script` 为空时该记录行直接进入成功状态。
+
+#### Scenario: 仅脚本版本发布
+- **WHEN** 版本只有 `post_script` 没有产物且发布到配置了绝对 `deploy_path` 的服务器
+- **THEN** 服务端不执行产物准备、上传、校验和安装，确保 `deploy_path` 存在后执行脚本，成功时记录行标记为 `success`
 
 #### Scenario: 脚本成功
 - **WHEN** 文件安装完成且 `post_script` 在 `deploy_path` 下执行返回 0

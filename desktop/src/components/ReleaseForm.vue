@@ -70,30 +70,35 @@ async function submit() {
       <div class="form-grid">
         <div class="field">
           <span class="label">产物</span>
-          <span>{{ version.artifact_name }}</span>
+          <span>{{ version.artifact_name || "无（仅执行脚本）" }}</span>
         </div>
         <div class="field">
           <span class="label">部署路径</span>
           <span>{{ software.deploy_path || "未配置" }}</span>
         </div>
       </div>
-    </div>
 
-    <div class="form-card">
-      <h2 class="form-title">目标服务器</h2>
-      <p v-if="candidates.length === 0" class="hint">该软件暂未关联服务器，请先在软件中关联服务器。</p>
-      <div v-else class="form-grid">
-        <label v-for="server in candidates" :key="server.id" class="field span-2">
-          <span>
-            <input
-              type="checkbox"
-              :checked="selected.includes(server.id)"
-              :disabled="submitting"
-              @change="toggle(server.id)"
-            />
-            {{ server.name }}（{{ server.host }}:{{ server.port }}）
-          </span>
-        </label>
+      <div class="field">
+        <span class="label">目标服务器</span>
+        <p v-if="candidates.length === 0" class="hint">该软件暂未关联服务器，请先在软件中关联服务器。</p>
+        <div v-else class="targets-grid server-picks">
+          <button
+            v-for="server in candidates"
+            :key="server.id"
+            type="button"
+            class="host"
+            :class="{ on: selected.includes(server.id) }"
+            :disabled="submitting"
+            @click="toggle(server.id)"
+          >
+            <span class="check">{{ selected.includes(server.id) ? "✓" : "" }}</span>
+            <span class="hostmeta">
+              <b>{{ server.name }}</b>
+              <small>{{ server.login_user }}@{{ server.host }}:{{ server.port }}</small>
+            </span>
+            <i class="env">{{ server.environment }}</i>
+          </button>
+        </div>
       </div>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
     </div>

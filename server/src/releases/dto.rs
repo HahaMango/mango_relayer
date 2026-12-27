@@ -47,6 +47,7 @@ pub struct BatchSummaryRow {
     pub failed_count: i64,
     pub active_count: i64,
     pub server_names: Vec<String>,
+    pub error_messages: Vec<String>,
 }
 
 pub struct NewRelease<'a> {
@@ -102,6 +103,7 @@ pub struct ReleaseBatchSummary {
     pub failed_count: i64,
     pub active_count: i64,
     pub server_names: Vec<String>,
+    pub error_messages: Vec<String>,
     pub created_at: NaiveDateTime,
 }
 
@@ -120,6 +122,7 @@ impl From<BatchSummaryRow> for ReleaseBatchSummary {
             failed_count: row.failed_count,
             active_count: row.active_count,
             server_names: row.server_names,
+            error_messages: row.error_messages,
             created_at: row.created_at,
         }
     }
@@ -181,10 +184,10 @@ pub struct ReleaseBatchDetail {
     pub software_name: String,
     pub version_id: i32,
     pub version: String,
-    pub artifact_name: String,
-    pub artifact_size: i64,
-    pub artifact_sha256: String,
-    pub artifact_type: String,
+    pub artifact_name: Option<String>,
+    pub artifact_size: Option<i64>,
+    pub artifact_sha256: Option<String>,
+    pub artifact_type: Option<String>,
     pub post_script: Option<String>,
     pub created_at: NaiveDateTime,
     pub records: Vec<ReleaseRecordResponse>,
