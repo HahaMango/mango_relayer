@@ -253,8 +253,33 @@ textarea:disabled {
 }
 
 .crumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   color: #8b96a1;
   font-size: 11px;
+}
+
+.crumb-sep {
+  color: #b6bfc7;
+}
+
+.crumb-link {
+  border: none;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.crumb-link:hover {
+  color: #0f766e;
+  text-decoration: underline;
+}
+
+.crumb .current {
+  color: #5b6670;
 }
 
 .actions {

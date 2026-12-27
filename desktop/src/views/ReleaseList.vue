@@ -8,6 +8,7 @@ import type {
   SoftwareVersion,
 } from "../api/types";
 import FilterSelect from "../components/FilterSelect.vue";
+import PageCrumb from "../components/PageCrumb.vue";
 
 const props = defineProps<{
   softwares: Software[];
@@ -117,7 +118,7 @@ onMounted(async () => {
 <template>
   <section class="page">
     <div class="toolbar">
-      <div class="crumb">发布 / 发布记录</div>
+      <PageCrumb />
       <div class="actions">
         <button class="btn" type="button" :disabled="loading" @click="load">刷新</button>
       </div>

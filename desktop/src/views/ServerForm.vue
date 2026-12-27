@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 import { api, ApiError } from "../api/client";
 import type { Server, ServerInput } from "../api/types";
 import ConfirmDialog from "../components/ConfirmDialog.vue";
+import PageCrumb from "../components/PageCrumb.vue";
 
 const props = defineProps<{
   server?: Server;
@@ -141,7 +142,7 @@ async function save() {
 <template>
   <section class="page">
     <div class="toolbar">
-      <div class="crumb">服务器 / {{ server ? "编辑服务器" : "新建服务器" }}</div>
+      <PageCrumb />
     </div>
 
     <div class="wizard-head">

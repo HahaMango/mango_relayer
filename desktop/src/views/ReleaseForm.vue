@@ -2,6 +2,7 @@
 import { computed, ref } from "vue";
 import { api, ApiError } from "../api/client";
 import type { Server, Software, SoftwareVersion } from "../api/types";
+import PageCrumb from "../components/PageCrumb.vue";
 
 const props = defineProps<{
   software: Software;
@@ -51,7 +52,7 @@ async function submit() {
 <template>
   <section class="page">
     <div class="toolbar">
-      <div class="crumb">发布 / {{ software.name }} / {{ version.version }}</div>
+      <PageCrumb />
     </div>
 
     <div class="wizard-head">

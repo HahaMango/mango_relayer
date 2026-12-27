@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { api, ApiError } from "../api/client";
 import type { ReleaseBatchDetail, ReleaseRecord } from "../api/types";
+import PageCrumb from "../components/PageCrumb.vue";
 
 const props = defineProps<{
   batchId: string;
@@ -153,7 +154,7 @@ onBeforeUnmount(() => {
 <template>
   <section class="page release-detail">
     <div class="toolbar">
-      <div class="crumb">发布 / 发布详情</div>
+      <PageCrumb />
     </div>
 
     <p v-if="error" class="error banner" role="alert">{{ error }}</p>

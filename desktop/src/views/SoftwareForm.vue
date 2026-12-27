@@ -2,6 +2,7 @@
 import { ref } from "vue";
 import { api, ApiError } from "../api/client";
 import type { Server, Software, SoftwareInput } from "../api/types";
+import PageCrumb from "../components/PageCrumb.vue";
 
 const props = defineProps<{
   software?: Software;
@@ -80,7 +81,7 @@ async function save() {
 <template>
   <section class="page">
     <div class="toolbar">
-      <div class="crumb">软件库 / {{ software ? "编辑软件" : "新建软件" }}</div>
+      <PageCrumb />
     </div>
 
     <div class="wizard-head">

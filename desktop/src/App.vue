@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from "vue";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, ApiError, loadStoredToken, setUnauthorizedHandler } from "./api/client";
 import type { Server, Software, SoftwareVersion } from "./api/types";
+import { breadcrumbKey, type CrumbItem } from "./breadcrumb";
 import LoginView from "./views/LoginView.vue";
 import ReleaseDetail from "./views/ReleaseDetail.vue";
 import ReleaseForm from "./views/ReleaseForm.vue";
@@ -30,7 +31,7 @@ type View =
 const booting = ref(true);
 const authenticated = ref(false);
 const view = ref<View>({ name: "library" });
-const history: View[] = [];
+const history = ref<View[]>([]);
 const softwares = ref<Software[]>([]);
 const servers = ref<Server[]>([]);
 const selectedSoftware = ref<Software | null>(null);
@@ -176,7 +177,7 @@ function onDocumentClick(event: MouseEvent) {
 
 setUnauthorizedHandler(() => {
   authenticated.value = false;
-  history.length = 0;
+  history.value = [];
   view.value = { name: "library" };
   softwares.value = [];
   servers.value = [];
@@ -224,7 +225,7 @@ async function onAuthenticated() {
 async function logout() {
   await api.logout();
   authenticated.value = false;
-  history.length = 0;
+  history.value = [];
   softwares.value = [];
   servers.value = [];
   selectedSoftware.value = null;
@@ -237,18 +238,64 @@ async function logout() {
 }
 
 function navigate(next: View) {
-  history.push(view.value);
+  history.value.push(view.value);
   view.value = next;
 }
 
 function resetTo(next: View) {
-  history.length = 0;
+  history.value = [];
   view.value = next;
 }
 
 function back(fallback: View = { name: "library" }) {
-  view.value = history.pop() ?? fallback;
+  view.value = history.value.pop() ?? fallback;
 }
+
+function viewTitle(target: View): string {
+  switch (target.name) {
+    case "library":
+      return "软件库";
+    case "create":
+      return "新建软件";
+    case "edit":
+      return "编辑软件";
+    case "versions":
+      return "版本列表";
+    case "version-create":
+      return "新建版本";
+    case "release-create":
+      return "新建发布";
+    case "release-detail":
+      return "发布详情";
+    case "releases":
+      return "发布记录";
+    case "servers":
+      return "服务器";
+    case "server-create":
+      return "新建服务器";
+    case "server-edit":
+      return "编辑服务器";
+  }
+}
+
+function jumpTo(index: number) {
+  const path = [...history.value, view.value];
+  history.value = path.slice(0, index);
+  view.value = path[index];
+}
+
+const breadcrumbs = computed<CrumbItem[]>(() => {
+  const path = [...history.value, view.value];
+  const current = path.length - 1;
+  const items: CrumbItem[] = path.map((entry, index) => ({
+    label: viewTitle(entry),
+    go: index < current ? () => jumpTo(index) : undefined,
+  }));
+  if (items.length <= 4) return items;
+  return [{ label: "…" }, ...items.slice(-4)];
+});
+
+provide(breadcrumbKey, breadcrumbs);
 
 function openCreate() {
   navigate({ name: "create" });

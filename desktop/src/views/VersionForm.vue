@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { api, ApiError } from "../api/client";
 import type { Software } from "../api/types";
+import PageCrumb from "../components/PageCrumb.vue";
 
 const MAX_ARTIFACT_SIZE = 1024 * 1024 * 1024;
 const MAX_NOTES_LENGTH = 1024;
@@ -211,7 +212,7 @@ async function save() {
 <template>
   <section class="page">
     <div class="toolbar">
-      <div class="crumb">工作区 / 新建版本</div>
+      <PageCrumb />
     </div>
 
     <div class="wizard-head">

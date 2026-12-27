@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Software } from "../api/types";
+import PageCrumb from "../components/PageCrumb.vue";
 
 defineProps<{
   softwares: Software[];
@@ -35,7 +36,7 @@ function formatTime(value: string): string {
 <template>
   <section class="page">
     <div class="toolbar">
-      <div class="crumb">工作区 / 软件库</div>
+      <PageCrumb />
       <div class="actions">
         <button class="btn" type="button" :disabled="loading" @click="emit('refresh')">刷新</button>
         <button class="btn primary" type="button" @click="emit('create')">＋ 新建软件</button>

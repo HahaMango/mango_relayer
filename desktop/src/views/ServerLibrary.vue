@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 import { api, ApiError } from "../api/client";
 import type { Server } from "../api/types";
 import ConfirmDialog from "../components/ConfirmDialog.vue";
+import PageCrumb from "../components/PageCrumb.vue";
 
 defineProps<{
   servers: Server[];
@@ -74,7 +75,7 @@ async function confirmRemove() {
 <template>
   <section class="page">
     <div class="toolbar">
-      <div class="crumb">工作区 / 服务器</div>
+      <PageCrumb />
       <div class="actions">
         <button class="btn" type="button" :disabled="loading" @click="emit('refresh')">刷新</button>
         <button class="btn primary" type="button" @click="emit('create')">＋ 新建服务器</button>
