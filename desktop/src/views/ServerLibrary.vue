@@ -2,7 +2,7 @@
 import { computed, ref } from "vue";
 import { api, ApiError } from "../api/client";
 import type { Server } from "../api/types";
-import ConfirmDialog from "./ConfirmDialog.vue";
+import ConfirmDialog from "../components/ConfirmDialog.vue";
 
 defineProps<{
   servers: Server[];

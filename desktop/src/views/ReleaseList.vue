@@ -7,7 +7,7 @@ import type {
   Software,
   SoftwareVersion,
 } from "../api/types";
-import FilterSelect from "./FilterSelect.vue";
+import FilterSelect from "../components/FilterSelect.vue";
 
 const props = defineProps<{
   softwares: Software[];

@@ -2,8 +2,8 @@
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { api, ApiError } from "../api/client";
 import type { ReleaseBatchStatus, Software, SoftwareVersion } from "../api/types";
-import ConfirmDialog from "./ConfirmDialog.vue";
-import FilterSelect from "./FilterSelect.vue";
+import ConfirmDialog from "../components/ConfirmDialog.vue";
+import FilterSelect from "../components/FilterSelect.vue";
 
 const props = defineProps<{
   softwares: Software[];

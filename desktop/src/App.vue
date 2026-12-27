@@ -3,16 +3,16 @@ import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, ApiError, loadStoredToken, setUnauthorizedHandler } from "./api/client";
 import type { Server, Software, SoftwareVersion } from "./api/types";
-import LoginView from "./components/LoginView.vue";
-import ReleaseDetail from "./components/ReleaseDetail.vue";
-import ReleaseForm from "./components/ReleaseForm.vue";
-import ReleaseList from "./components/ReleaseList.vue";
-import ServerForm from "./components/ServerForm.vue";
-import ServerLibrary from "./components/ServerLibrary.vue";
-import SoftwareForm from "./components/SoftwareForm.vue";
-import SoftwareLibrary from "./components/SoftwareLibrary.vue";
-import VersionForm from "./components/VersionForm.vue";
-import VersionList from "./components/VersionList.vue";
+import LoginView from "./views/LoginView.vue";
+import ReleaseDetail from "./views/ReleaseDetail.vue";
+import ReleaseForm from "./views/ReleaseForm.vue";
+import ReleaseList from "./views/ReleaseList.vue";
+import ServerForm from "./views/ServerForm.vue";
+import ServerLibrary from "./views/ServerLibrary.vue";
+import SoftwareForm from "./views/SoftwareForm.vue";
+import SoftwareLibrary from "./views/SoftwareLibrary.vue";
+import VersionForm from "./views/VersionForm.vue";
+import VersionList from "./views/VersionList.vue";
 
 type View =
   | { name: "library" }
